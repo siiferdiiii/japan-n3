@@ -6,6 +6,8 @@ import {
   WordColorPair,
 } from "@/lib/word-aligner";
 
+export const maxDuration = 60;
+
 export interface TranscriptSegment {
   id: string;
   start: number; // seconds
@@ -46,12 +48,18 @@ export function extractYouTubeVideoId(raw: string): string | null {
       return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
     }
 
-    if (host.endsWith("youtube.com") || host === "youtube-nocookie.com") {
+    if (
+      host.endsWith("youtube.com") ||
+      host === "youtube-nocookie.com"
+    ) {
       const vParam = url.searchParams.get("v");
       if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam;
 
       const parts = url.pathname.split("/").filter(Boolean);
-      if (parts.length >= 2 && ["shorts", "embed", "live", "v"].includes(parts[0])) {
+      if (
+        parts.length >= 2 &&
+        ["shorts", "embed", "live", "v"].includes(parts[0])
+      ) {
         const candidate = parts[1];
         return /^[a-zA-Z0-9_-]{11}$/.test(candidate) ? candidate : null;
       }
@@ -71,88 +79,209 @@ function decodeHtmlEntities(text: string): string {
     .replace(/&#39;/g, "'")
     .replace(/&apos;/g, "'")
     .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) =>
+      String.fromCharCode(parseInt(hex, 16))
+    );
+}
+
+function extractBalancedJsonArray(source: string, marker: string): string | null {
+  const markerIdx = source.indexOf(marker);
+  if (markerIdx === -1) return null;
+
+  const startIdx = source.indexOf("[", markerIdx + marker.length);
+  if (startIdx === -1) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = startIdx; i < source.length; i++) {
+    const ch = source[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (!inString) {
+      if (ch === "[") depth++;
+      else if (ch === "]") {
+        depth--;
+        if (depth === 0) {
+          return source.slice(startIdx, i + 1);
+        }
+      }
+    }
+  }
+  return null;
+}
+
+interface InnertubeResponse {
+  playabilityStatus?: { status?: string; reason?: string };
+  videoDetails?: { title?: string };
+  captions?: {
+    playerCaptionsTracklistRenderer?: {
+      captionTracks?: CaptionTrack[];
+    };
+  };
+}
+
+async function callInnertubePlayer(
+  apiKey: string,
+  videoId: string,
+  client: Record<string, unknown>,
+  userAgent: string,
+  thirdParty?: Record<string, unknown>
+): Promise<{
+  title?: string;
+  tracks: CaptionTrack[];
+  botBlocked: boolean;
+}> {
+  try {
+    const res = await fetch(
+      `https://www.youtube.com/youtubei/v1/player?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": userAgent,
+        },
+        body: JSON.stringify({
+          context: {
+            client,
+            ...(thirdParty ? { thirdParty } : {}),
+          },
+          videoId,
+        }),
+        signal: AbortSignal.timeout(7000),
+      }
+    );
+
+    if (!res.ok) return { tracks: [], botBlocked: false };
+    const data = (await res.json()) as InnertubeResponse;
+    const status = data.playabilityStatus?.status ?? "";
+    const reason = (data.playabilityStatus?.reason ?? "").toLowerCase();
+    const botBlocked =
+      status === "LOGIN_REQUIRED" ||
+      reason.includes("bot") ||
+      reason.includes("sign in");
+    const tracks =
+      data.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+    return {
+      title: data.videoDetails?.title,
+      tracks,
+      botBlocked,
+    };
+  } catch {
+    return { tracks: [], botBlocked: false };
+  }
 }
 
 async function fetchPlayerData(videoId: string): Promise<{
   title: string;
   tracks: CaptionTrack[];
+  botBlocked: boolean;
 }> {
-  const watchRes = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
+  const watchRes = await fetch(`https://www.youtube.com/watch?v=${videoId}&hl=ja`, {
     headers: {
       "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
       "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
     },
+    signal: AbortSignal.timeout(7000),
   });
 
-  if (!watchRes.ok) return { title: "Video YouTube", tracks: [] };
+  if (!watchRes.ok) {
+    return { title: "Video YouTube", tracks: [], botBlocked: false };
+  }
   const html = await watchRes.text();
 
-  const titleMatch = html.match(/<title>(.*?)<\/title>/);
+  const titleMatch = html.match(/<title>([\s\S]*?)<\/title>/);
   const title = titleMatch
     ? decodeHtmlEntities(titleMatch[1].replace(/\s*-\s*YouTube\s*$/, "").trim())
     : "Video YouTube";
 
+  const htmlBotBlocked =
+    html.includes("Sign in to confirm you") ||
+    html.includes('"status":"LOGIN_REQUIRED"');
+
   const apiKeyMatch = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/);
   const apiKey = apiKeyMatch?.[1];
+  let sawBotBlock = htmlBotBlocked;
 
   if (apiKey) {
-    try {
-      const playerRes = await fetch(
-        `https://www.youtube.com/youtubei/v1/player?key=${apiKey}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            context: {
-              client: {
-                clientName: "ANDROID",
-                clientVersion: "20.10.38",
-                androidSdkVersion: 35,
-                hl: "ja",
-                gl: "JP",
-              },
-            },
-            videoId,
-          }),
-        }
-      );
+    // Strategy 1 (Primary): Innertube ANDROID client (returns timedtext URLs with actual XML body)
+    const androidRes = await callInnertubePlayer(
+      apiKey,
+      videoId,
+      {
+        clientName: "ANDROID",
+        clientVersion: "20.10.38",
+        androidSdkVersion: 35,
+        hl: "ja",
+        gl: "JP",
+      },
+      "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+    );
+    if (androidRes.tracks.length > 0) {
+      return {
+        title: androidRes.title ?? title,
+        tracks: androidRes.tracks,
+        botBlocked: false,
+      };
+    }
+    sawBotBlock = sawBotBlock || androidRes.botBlocked;
 
-      if (playerRes.ok) {
-        const data = (await playerRes.json()) as {
-          videoDetails?: { title?: string };
-          captions?: {
-            playerCaptionsTracklistRenderer?: {
-              captionTracks?: CaptionTrack[];
-            };
-          };
+    // Strategy 2: Innertube WEB_EMBEDDED_PLAYER fallback
+    const embedRes = await callInnertubePlayer(
+      apiKey,
+      videoId,
+      {
+        clientName: "WEB_EMBEDDED_PLAYER",
+        clientVersion: "1.20250310.01.00",
+        hl: "ja",
+        gl: "JP",
+      },
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+      { embedUrl: `https://www.youtube.com/watch?v=${videoId}` }
+    );
+    if (embedRes.tracks.length > 0) {
+      return {
+        title: embedRes.title ?? title,
+        tracks: embedRes.tracks,
+        botBlocked: false,
+      };
+    }
+    sawBotBlock = sawBotBlock || embedRes.botBlocked;
+  }
+
+  // Strategy 3: Balanced JSON extraction from watch HTML fallback
+  const rawTracksJson = extractBalancedJsonArray(html, '"captionTracks":');
+  if (rawTracksJson) {
+    try {
+      const parsed = JSON.parse(rawTracksJson) as CaptionTrack[];
+      if (parsed.length > 0) {
+        return {
+          title,
+          tracks: parsed.map((t) => ({
+            ...t,
+            baseUrl: t.baseUrl.replace(/\\u0026/g, "&"),
+          })),
+          botBlocked: false,
         };
-        const androidTracks =
-          data.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
-        if (androidTracks.length > 0) {
-          return {
-            title: data.videoDetails?.title ?? title,
-            tracks: androidTracks,
-          };
-        }
       }
     } catch {
-      // Fallback to watch page regex below
+      // Ignore parse failure
     }
   }
 
-  const tracksMatch = html.match(/"captionTracks":(\[[\s\S]*?\])/);
-  if (!tracksMatch) return { title, tracks: [] };
-
-  try {
-    const tracks = JSON.parse(tracksMatch[1]) as CaptionTrack[];
-    return { title, tracks };
-  } catch {
-    return { title, tracks: [] };
-  }
+  return { title, tracks: [], botBlocked: sawBotBlock };
 }
 
 interface RawCaptionLine {
@@ -161,13 +290,15 @@ interface RawCaptionLine {
   jp: string;
 }
 
-function parseTimedTextXml(xml: string): RawCaptionLine[] {
+function parseTimedTextPayload(raw: string): RawCaptionLine[] {
   const results: RawCaptionLine[] = [];
-  // Matches either <text start="1.2" dur="3.4">...</text> or <p t="1200" d="3400">...</p>
-  const textTagRegex = /<text\s+[^>]*start="([^"]+)"(?:\s+dur="([^"]+)")?[^>]*>([\s\S]*?)<\/text>/g;
+
+  // Format 1: <text start="1.2" dur="3.4">...</text>
+  const textTagRegex =
+    /<text\s+[^>]*start="([^"]+)"(?:\s+dur="([^"]+)")?[^>]*>([\s\S]*?)<\/text>/g;
   let match: RegExpExecArray | null;
 
-  while ((match = textTagRegex.exec(xml)) !== null) {
+  while ((match = textTagRegex.exec(raw)) !== null) {
     const start = parseFloat(match[1]);
     const dur = match[2] ? parseFloat(match[2]) : 2.5;
     const rawContent = match[3].replace(/<[^>]+>/g, "");
@@ -182,9 +313,10 @@ function parseTimedTextXml(xml: string): RawCaptionLine[] {
 
   if (results.length > 0) return results;
 
-  // Fallback for srv3 <p t="ms" d="ms"> format
-  const pTagRegex = /<p\s+[^>]*t="(\d+)"(?:\s+d="(\d+)")?[^>]*>([\s\S]*?)<\/p>/g;
-  while ((match = pTagRegex.exec(xml)) !== null) {
+  // Format 2: srv3 <p t="ms" d="ms">...</p>
+  const pTagRegex =
+    /<p\s+[^>]*t="(\d+)"(?:\s+d="(\d+)")?[^>]*>([\s\S]*?)<\/p>/g;
+  while ((match = pTagRegex.exec(raw)) !== null) {
     const start = parseInt(match[1], 10) / 1000;
     const dur = match[2] ? parseInt(match[2], 10) / 1000 : 2.5;
     const rawContent = match[3].replace(/<[^>]+>/g, "");
@@ -201,7 +333,7 @@ async function translateSingleText(text: string): Promise<string> {
     const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=id&dt=t&q=${encodeURIComponent(
       text
     )}`;
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return "";
     const data = (await res.json()) as Array<Array<[string, string]>>;
     const chunks = data?.[0];
@@ -217,7 +349,7 @@ async function translateJapaneseBatch(lines: string[]): Promise<string[]> {
   const translated = new Array<string>(lines.length).fill("");
   const separator = "\n";
 
-  // Build chunks under ~1100 chars and translate batches in parallel
+  // Build larger batches (~1600 chars / up to 36 entries) for fast Vercel response
   const batches: { indices: number[]; texts: string[] }[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -225,7 +357,11 @@ async function translateJapaneseBatch(lines: string[]): Promise<string[]> {
     const batchTexts: string[] = [];
     let charCount = 0;
 
-    while (i < lines.length && batchTexts.length < 22 && charCount + lines[i].length < 1100) {
+    while (
+      i < lines.length &&
+      batchTexts.length < 36 &&
+      charCount + lines[i].length < 1600
+    ) {
       batchIndices.push(i);
       batchTexts.push(lines[i]);
       charCount += lines[i].length + 1;
@@ -245,12 +381,19 @@ async function translateJapaneseBatch(lines: string[]): Promise<string[]> {
           translated[origIdx] = splitLines[pos];
         });
       } else {
-        const individualResults = await Promise.all(
-          batch.texts.map((txt) => translateSingleText(txt))
-        );
-        batch.indices.forEach((origIdx, pos) => {
-          translated[origIdx] = individualResults[pos] || "";
-        });
+        // Fallback only for small chunk count to avoid blowing up timeout
+        if (batch.texts.length <= 15) {
+          const individualResults = await Promise.all(
+            batch.texts.map((txt) => translateSingleText(txt))
+          );
+          batch.indices.forEach((origIdx, pos) => {
+            translated[origIdx] = individualResults[pos] || "";
+          });
+        } else {
+          batch.indices.forEach((origIdx, pos) => {
+            translated[origIdx] = splitLines[pos] ?? "";
+          });
+        }
       }
     })
   );
@@ -265,7 +408,10 @@ export async function GET(req: NextRequest) {
 
   if (!videoId) {
     return NextResponse.json(
-      { error: "Link YouTube tidak valid. Salin link video youtube.com atau youtu.be." },
+      {
+        error:
+          "Link YouTube tidak valid. Salin link video youtube.com atau youtu.be.",
+      },
       { status: 400 }
     );
   }
@@ -283,10 +429,24 @@ export async function GET(req: NextRequest) {
     );
 
     if (jaTracks.length === 0) {
+      if (playerData.botBlocked) {
+        return NextResponse.json(
+          {
+            code: "BOT_BLOCKED",
+            title: playerData.title,
+            error:
+              "YouTube membatasi pengambilan subtitle otomatis dari IP server cloud. Kamu tetap bisa memilih video siap putar di bawah atau menempelkan teks subtitle manual.",
+          },
+          { status: 503 }
+        );
+      }
+
       return NextResponse.json(
         {
+          code: "NO_JA_CAPTIONS",
+          title: playerData.title,
           error:
-            "Video ini belum memiliki subtitle/CC Bahasa Jepang di YouTube. Pilih video lain yang memiliki CC Bahasa Jepang.",
+            "Video ini belum memiliki subtitle/CC Bahasa Jepang di YouTube. Pilih video siap putar di bawah atau video lain yang memiliki CC Bahasa Jepang.",
         },
         { status: 404 }
       );
@@ -296,7 +456,9 @@ export async function GET(req: NextRequest) {
     const chosenTrack =
       jaTracks.find((t) => t.kind !== "asr") ?? jaTracks[0];
 
-    const captionRes = await fetch(chosenTrack.baseUrl);
+    const captionRes = await fetch(chosenTrack.baseUrl, {
+      signal: AbortSignal.timeout(7000),
+    });
     if (!captionRes.ok) {
       return NextResponse.json(
         { error: "Gagal mengambil data subtitle dari YouTube." },
@@ -305,19 +467,21 @@ export async function GET(req: NextRequest) {
     }
 
     const xml = await captionRes.text();
-    const rawLines = parseTimedTextXml(xml);
+    const rawLines = parseTimedTextPayload(xml);
 
     if (rawLines.length === 0) {
       return NextResponse.json(
-        { error: "Subtitle Bahasa Jepang pada video ini kosong atau tidak dapat dibaca." },
+        {
+          error:
+            "Subtitle Bahasa Jepang pada video ini kosong atau tidak dapat dibaca.",
+        },
         { status: 404 }
       );
     }
 
-    // Limit to first 120 segments for responsive MVP loading & translation speed
-    const limited = rawLines.slice(0, 120);
+    // Limit to first 65 segments for fast execution under cloud timeout limits
+    const limited = rawLines.slice(0, 65);
 
-    // Pre-extract Japanese word chunks for color-matched vocabulary alignment
     const extractedPerLine = limited.map((l) => extractJapaneseSpans(l.jp));
     const flatChunks: string[] = [];
     const lineChunkRanges: { start: number; count: number }[] = [];
@@ -335,7 +499,10 @@ export async function GET(req: NextRequest) {
     const segments: TranscriptSegment[] = limited.map((line, idx) => {
       const idText = translations[idx] || "";
       const range = lineChunkRanges[idx];
-      const lineChunkTr = chunkTranslations.slice(range.start, range.start + range.count);
+      const lineChunkTr = chunkTranslations.slice(
+        range.start,
+        range.start + range.count
+      );
       const aligned = buildAlignedSpans(line.jp, idText, lineChunkTr);
       return {
         id: `${videoId}-${idx}`,
