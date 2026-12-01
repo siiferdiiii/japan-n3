@@ -1,0 +1,17 @@
+{
+  "name": "KanaMichi — Belajar Bahasa Jepang 0 ke N3",
+  "short_name": "KanaMichi",
+  "description": "Web app mobile-first belajar bahasa Jepang terstruktur dari 0 hingga JLPT N3.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#2B4C7E",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
