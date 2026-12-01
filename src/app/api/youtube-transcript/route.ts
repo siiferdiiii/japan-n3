@@ -1,23 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  buildAlignedSpans,
-  ColoredTextSpan,
-  extractJapaneseSpans,
-  WordColorPair,
-} from "@/lib/word-aligner";
+  buildTranslatedSegments,
+  type RawCaptionLine,
+  type TranscriptSegment,
+} from "@/lib/transcript-translate";
 
+export type { TranscriptSegment };
 export const maxDuration = 60;
-
-export interface TranscriptSegment {
-  id: string;
-  start: number; // seconds
-  end: number; // seconds
-  jp: string;
-  idText: string;
-  jpSpans: ColoredTextSpan[];
-  idSpans: ColoredTextSpan[];
-  pairs: WordColorPair[];
-}
 
 interface CaptionTrack {
   baseUrl: string;
@@ -284,12 +273,6 @@ async function fetchPlayerData(videoId: string): Promise<{
   return { title, tracks: [], botBlocked: sawBotBlock };
 }
 
-interface RawCaptionLine {
-  start: number;
-  end: number;
-  jp: string;
-}
-
 function parseTimedTextPayload(raw: string): RawCaptionLine[] {
   const results: RawCaptionLine[] = [];
 
@@ -326,79 +309,6 @@ function parseTimedTextPayload(raw: string): RawCaptionLine[] {
   }
 
   return results;
-}
-
-async function translateSingleText(text: string): Promise<string> {
-  try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=id&dt=t&q=${encodeURIComponent(
-      text
-    )}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return "";
-    const data = (await res.json()) as Array<Array<[string, string]>>;
-    const chunks = data?.[0];
-    if (!Array.isArray(chunks)) return "";
-    return chunks.map((c) => c[0]).join("").trim();
-  } catch {
-    return "";
-  }
-}
-
-async function translateJapaneseBatch(lines: string[]): Promise<string[]> {
-  if (lines.length === 0) return [];
-  const translated = new Array<string>(lines.length).fill("");
-  const separator = "\n";
-
-  // Build larger batches (~1600 chars / up to 36 entries) for fast Vercel response
-  const batches: { indices: number[]; texts: string[] }[] = [];
-  let i = 0;
-  while (i < lines.length) {
-    const batchIndices: number[] = [];
-    const batchTexts: string[] = [];
-    let charCount = 0;
-
-    while (
-      i < lines.length &&
-      batchTexts.length < 36 &&
-      charCount + lines[i].length < 1600
-    ) {
-      batchIndices.push(i);
-      batchTexts.push(lines[i]);
-      charCount += lines[i].length + 1;
-      i++;
-    }
-    batches.push({ indices: batchIndices, texts: batchTexts });
-  }
-
-  await Promise.all(
-    batches.map(async (batch) => {
-      const joined = batch.texts.join(separator);
-      const result = await translateSingleText(joined);
-      const splitLines = result ? result.split("\n").map((s) => s.trim()) : [];
-
-      if (splitLines.length === batch.texts.length) {
-        batch.indices.forEach((origIdx, pos) => {
-          translated[origIdx] = splitLines[pos];
-        });
-      } else {
-        // Fallback only for small chunk count to avoid blowing up timeout
-        if (batch.texts.length <= 15) {
-          const individualResults = await Promise.all(
-            batch.texts.map((txt) => translateSingleText(txt))
-          );
-          batch.indices.forEach((origIdx, pos) => {
-            translated[origIdx] = individualResults[pos] || "";
-          });
-        } else {
-          batch.indices.forEach((origIdx, pos) => {
-            translated[origIdx] = splitLines[pos] ?? "";
-          });
-        }
-      }
-    })
-  );
-
-  return translated;
 }
 
 export async function GET(req: NextRequest) {
@@ -479,42 +389,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Limit to first 65 segments for fast execution under cloud timeout limits
-    const limited = rawLines.slice(0, 65);
-
-    const extractedPerLine = limited.map((l) => extractJapaneseSpans(l.jp));
-    const flatChunks: string[] = [];
-    const lineChunkRanges: { start: number; count: number }[] = [];
-    for (const ext of extractedPerLine) {
-      const start = flatChunks.length;
-      for (const c of ext.chunks) flatChunks.push(c.text);
-      lineChunkRanges.push({ start, count: ext.chunks.length });
-    }
-
-    const [translations, chunkTranslations] = await Promise.all([
-      translateJapaneseBatch(limited.map((l) => l.jp)),
-      translateJapaneseBatch(flatChunks),
-    ]);
-
-    const segments: TranscriptSegment[] = limited.map((line, idx) => {
-      const idText = translations[idx] || "";
-      const range = lineChunkRanges[idx];
-      const lineChunkTr = chunkTranslations.slice(
-        range.start,
-        range.start + range.count
-      );
-      const aligned = buildAlignedSpans(line.jp, idText, lineChunkTr);
-      return {
-        id: `${videoId}-${idx}`,
-        start: Number(line.start.toFixed(2)),
-        end: Number(line.end.toFixed(2)),
-        jp: line.jp,
-        idText,
-        jpSpans: aligned.jpSpans,
-        idSpans: aligned.idSpans,
-        pairs: aligned.pairs,
-      };
-    });
+    const segments = await buildTranslatedSegments(videoId, rawLines);
 
     const payload: TranscriptResponsePayload = {
       videoId,
