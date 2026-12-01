@@ -28,6 +28,21 @@ export default function ExamsPage() {
     >
       <section className="space-y-3">
         <h2 className="text-[14px] font-semibold text-[var(--text-muted)]">
+          Tugas & Latihan Soal Mandiri
+        </h2>
+
+        <ExamCard
+          title="Bank Tugas Latihan (Dasar → N3)"
+          subtitle="4 paket tugas interaktif (32 soal) lengkap dengan audio dan pembahasan langsung."
+          href="/practice"
+          unlocked={true}
+          passed={false}
+          bestScore={0}
+        />
+      </section>
+
+      <section className="mt-6 space-y-3">
+        <h2 className="text-[14px] font-semibold text-[var(--text-muted)]">
           Ujian Gerbang Level (MVP)
         </h2>
 

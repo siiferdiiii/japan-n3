@@ -154,7 +154,11 @@ export type StoryVisualKey =
   | "station-gate"
   | "konbini-counter"
   | "cafe-table"
-  | "park-evening";
+  | "park-evening"
+  | "ramen-shop"
+  | "clinic-desk"
+  | "shrine-gate"
+  | "office-interview";
 
 export interface StoryOption {
   id: string;
@@ -185,6 +189,7 @@ export interface StoryChapter {
   id: string;
   titleJp: string;
   titleId: string;
+  levelLabel?: string;
   summary: string;
   scenes: StoryScene[];
 }

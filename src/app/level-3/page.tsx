@@ -18,7 +18,7 @@ import {
 
 type Level3Mode = "menu" | "recall" | "story";
 
-const RECALL_SET = VOCAB_CARDS.slice(0, 5);
+const RECALL_SET = VOCAB_CARDS.slice(0, 8);
 
 export default function Level3Page() {
   const { state, hydrated, markRecallPassed, markStoryCompleted } = useApp();
@@ -38,7 +38,9 @@ export default function Level3Page() {
   const [secondsLeft, setSecondsLeft] = useState(20);
 
   // Story & Exam state
-  const chapter = STORY_CHAPTERS[0];
+  const [selectedChapterId, setSelectedChapterId] = useState<string>(STORY_CHAPTERS[0].id);
+  const chapter =
+    STORY_CHAPTERS.find((c) => c.id === selectedChapterId) ?? STORY_CHAPTERS[0];
   const [sceneIdx, setSceneIdx] = useState(0);
   const [showIdTranslation, setShowIdTranslation] = useState(false);
   const [showWordColors, setShowWordColors] = useState(true);
@@ -80,7 +82,10 @@ export default function Level3Page() {
     setSecondsLeft(20);
   };
 
-  const startStory = () => {
+  const startStory = (chapterId?: string) => {
+    if (chapterId) {
+      setSelectedChapterId(chapterId);
+    }
     setMode("story");
     setSceneIdx(0);
     setShowIdTranslation(false);
@@ -92,7 +97,7 @@ export default function Level3Page() {
 
   if (mode === "menu") {
     const recallPassedCount = state.progress.recallPassedIds.length;
-    const storyDoneCount = state.progress.storiesCompletedIds.length;
+    const storyDoneIds = new Set(state.progress.storiesCompletedIds);
 
     return (
       <MobileFrame>
@@ -109,7 +114,7 @@ export default function Level3Page() {
               Level 3 — Kosakata & Cerita
             </h1>
             <p className="text-[13px] text-[var(--text-muted)]">
-              Flashcard SRS, Setoran Hafalan & Cerita Animasi
+              {storyDoneIds.size}/{STORY_CHAPTERS.length} cerita tamat · Flashcard & Setoran
             </p>
           </div>
         </header>
@@ -133,7 +138,7 @@ export default function Level3Page() {
           <div className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
             <div className="flex items-center justify-between">
               <div className="text-[15px] font-bold text-[var(--text-primary)]">
-                2. Setoran Hafalan
+                2. Setoran Hafalan ({RECALL_SET.length} Kata Inti)
               </div>
               {recallPassedCount >= RECALL_SET.length ? (
                 <CheckCircle2 className="w-5 h-5 text-[var(--success)]" />
@@ -146,29 +151,64 @@ export default function Level3Page() {
             <div className="mt-3">
               <ActionButton onClick={startRecall} variant="secondary">
                 {recallPassedCount > 0
-                  ? `Ulangi Setoran (${recallPassedCount}/${RECALL_SET.length} lolos)`
+                  ? `Ulangi Setoran (${Math.min(recallPassedCount, RECALL_SET.length)}/${RECALL_SET.length} lolos)`
                   : "Mulai Setoran Hafalan"}
               </ActionButton>
             </div>
           </div>
 
-          <div className="p-4 rounded-[16px] bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-            <div className="flex items-center gap-2 text-[15px] font-bold text-[var(--text-primary)]">
-              <BookOpen className="w-4 h-4 text-[var(--accent)]" />
-              <span>3. Cerita Pendek & Ujian Sambung Cerita</span>
+          <section className="space-y-3 pt-1">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-[15px] font-bold text-[var(--text-primary)]">
+                <BookOpen className="w-4 h-4 text-[var(--accent)]" />
+                <span>3. Cerita Interaktif ({STORY_CHAPTERS.length} Bab Lengkap)</span>
+              </div>
             </div>
-            <p className="text-[13px] text-[var(--text-muted)] mt-1.5 leading-relaxed">
-              Baca cerita dwi-bahasa “{chapter.titleId}” disertai animasi adegan dan pilih
-              kata yang tepat untuk menamatkan cerita.
-            </p>
-            <div className="mt-4">
-              <ActionButton onClick={startStory}>
-                {storyDoneCount > 0
-                  ? "Putar Ulang Cerita & Ujian"
-                  : "Mulai Cerita Interaktif"}
-              </ActionButton>
-            </div>
-          </div>
+
+            {STORY_CHAPTERS.map((ch, idx) => {
+              const completed = storyDoneIds.has(ch.id);
+              const quizCount = ch.scenes.filter((s) => Boolean(s.question)).length;
+              return (
+                <div
+                  key={ch.id}
+                  className="p-4 rounded-[16px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)]">
+                          Bab {idx + 1} · {ch.levelLabel ?? "Dasar"}
+                        </span>
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          {ch.scenes.length} adegan · {quizCount} soal
+                        </span>
+                      </div>
+                      <h2 className="text-[15px] font-bold text-[var(--text-primary)] mt-1.5">
+                        {ch.titleId}
+                      </h2>
+                      <div className="font-jp text-[13px] text-[var(--text-muted)]">
+                        {ch.titleJp}
+                      </div>
+                    </div>
+                    {completed ? (
+                      <CheckCircle2 className="w-5 h-5 text-[var(--success)] shrink-0" />
+                    ) : null}
+                  </div>
+
+                  <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+                    {ch.summary}
+                  </p>
+
+                  <ActionButton
+                    variant={completed ? "secondary" : "primary"}
+                    onClick={() => startStory(ch.id)}
+                  >
+                    {completed ? "Putar Ulang Cerita" : "Mulai Cerita Interaktif"}
+                  </ActionButton>
+                </div>
+              );
+            })}
+          </section>
         </main>
       </MobileFrame>
     );
@@ -194,7 +234,7 @@ export default function Level3Page() {
               </p>
             </div>
             <div className="space-y-3">
-              <ActionButton onClick={startStory}>Lanjut ke Cerita Interaktif</ActionButton>
+              <ActionButton onClick={() => startStory(STORY_CHAPTERS[0].id)}>Lanjut ke Cerita Interaktif</ActionButton>
               <ActionButton variant="secondary" onClick={() => setMode("menu")}>
                 Kembali ke Menu Level 3
               </ActionButton>

@@ -13,6 +13,7 @@ export default function GrammarN5Page() {
   const { state, hydrated, markGrammarN5Completed } = useApp();
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [step, setStep] = useState<"explain" | "quiz">("explain");
+  const [quizIdx, setQuizIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
@@ -60,6 +61,7 @@ export default function GrammarN5Page() {
                 onClick={() => {
                   setActiveLessonId(lesson.id);
                   setStep("explain");
+                  setQuizIdx(0);
                   setSelectedOpt(null);
                   setSubmitted(false);
                 }}
@@ -71,6 +73,9 @@ export default function GrammarN5Page() {
                   </div>
                   <div className="text-[14px] font-semibold text-[var(--text-primary)] mt-0.5">
                     {lesson.titleId}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                    {lesson.quizzes.length} soal latihan
                   </div>
                 </div>
                 {done ? (
@@ -84,14 +89,17 @@ export default function GrammarN5Page() {
     );
   }
 
-  const quiz = activeLesson.quizzes[0];
+  const totalSteps = 1 + activeLesson.quizzes.length;
+  const currentStep = step === "explain" ? 1 : 2 + quizIdx;
+  const quiz = activeLesson.quizzes[quizIdx] ?? activeLesson.quizzes[0];
+  const isLastQuiz = quizIdx + 1 >= activeLesson.quizzes.length;
   const selectedOptionObj = quiz.options.find((o) => o.id === selectedOpt);
 
   return (
     <FocusShell
       onCloseClick={() => setActiveLessonId(null)}
-      progressPercent={step === "explain" ? 50 : 100}
-      counterLabel={step === "explain" ? "1/2" : "2/2"}
+      progressPercent={(currentStep / totalSteps) * 100}
+      counterLabel={`${currentStep}/${totalSteps}`}
       centerStage={
         step === "explain" ? (
           <div className="space-y-4">
@@ -202,7 +210,9 @@ export default function GrammarN5Page() {
                 onClick={() => {
                   setSubmitted(true);
                   if (selectedOptionObj?.isCorrect) {
-                    markGrammarN5Completed(activeLesson.id);
+                    if (isLastQuiz) {
+                      markGrammarN5Completed(activeLesson.id);
+                    }
                     speakText(
                       `${quiz.beforeBlank}${selectedOptionObj.label.split(" ")[0]}${quiz.afterBlank}`,
                       { lang: "ja-JP", rate: 0.95 }
@@ -214,9 +224,21 @@ export default function GrammarN5Page() {
                 Cek Jawaban
               </ActionButton>
             ) : selectedOptionObj?.isCorrect ? (
-              <ActionButton variant="success" onClick={() => setActiveLessonId(null)}>
-                Selesai Pola Ini
-              </ActionButton>
+              isLastQuiz ? (
+                <ActionButton variant="success" onClick={() => setActiveLessonId(null)}>
+                  Selesai Pola Ini
+                </ActionButton>
+              ) : (
+                <ActionButton
+                  onClick={() => {
+                    setQuizIdx((q) => q + 1);
+                    setSelectedOpt(null);
+                    setSubmitted(false);
+                  }}
+                >
+                  Soal Berikutnya ({quizIdx + 2}/{activeLesson.quizzes.length})
+                </ActionButton>
+              )
             ) : (
               <ActionButton
                 variant="secondary"

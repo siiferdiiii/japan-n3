@@ -81,6 +81,54 @@ export const JLPT_N5_QUESTIONS: JlptQuestion[] = [
     ],
     explanation: "Nama bulan memakai akhiran がつ: 三月 dibaca さんがつ (Maret).",
   },
+  {
+    id: "n5q-13",
+    section: "mojigoi",
+    promptId: "Pilih cara baca kata '新しい' (Baru):",
+    options: [
+      { id: "a", label: "ふるい (furui)", isCorrect: false },
+      { id: "b", label: "あたらしい (atarashii)", isCorrect: true },
+      { id: "c", label: "たのしい (tanoshii)", isCorrect: false },
+      { id: "d", label: "やすい (yasui)", isCorrect: false },
+    ],
+    explanation: "新しい dibaca あたらしい (atarashii) yang berarti baru.",
+  },
+  {
+    id: "n5q-14",
+    section: "mojigoi",
+    promptId: "Manakah Kanji untuk 'じかん' (Waktu / Jam)?",
+    options: [
+      { id: "a", label: "時間", isCorrect: true },
+      { id: "b", label: "天気", isCorrect: false },
+      { id: "c", label: "駅員", isCorrect: false },
+      { id: "d", label: "学校", isCorrect: false },
+    ],
+    explanation: "時 (waktu/jam) + 間 (selang/antara) = 時間 (jikan).",
+  },
+  {
+    id: "n5q-15",
+    section: "mojigoi",
+    promptId: "Apa lawan kata dari 'たかい' (Mahal / Tinggi)?",
+    options: [
+      { id: "a", label: "あつい (Panas)", isCorrect: false },
+      { id: "b", label: "やすい (Murah)", isCorrect: true },
+      { id: "c", label: "ひろい (Luas)", isCorrect: false },
+      { id: "d", label: "おおきい (Besar)", isCorrect: false },
+    ],
+    explanation: "Untuk harga, lawan kata たかい (mahal) adalah やすい (murah).",
+  },
+  {
+    id: "n5q-16",
+    section: "mojigoi",
+    promptId: "Bagaimana cara membaca kata '電話'?",
+    options: [
+      { id: "a", label: "でんき (denki)", isCorrect: false },
+      { id: "b", label: "でんわ (denwa)", isCorrect: true },
+      { id: "c", label: "てがみ (tegami)", isCorrect: false },
+      { id: "d", label: "しんぶん (shinbun)", isCorrect: false },
+    ],
+    explanation: "電話 dibaca でんわ (denwa) = telepon.",
+  },
 
   // SESI 2: BUNPOU & DOKKAI (4 soal)
   {
@@ -148,6 +196,63 @@ export const JLPT_N5_QUESTIONS: JlptQuestion[] = [
     ],
     explanation: "Permintaan sopan memakai pola [Kata Kerja Bentuk-て] + ください (みてください).",
   },
+  {
+    id: "n5q-17",
+    section: "bunpou_dokkai",
+    promptId: "Pilih partikel yang tepat: 'つくえの うえ ____ 本が あります。'",
+    options: [
+      { id: "a", label: "を", isCorrect: false },
+      { id: "b", label: "に", isCorrect: true },
+      { id: "c", label: "へ", isCorrect: false },
+      { id: "d", label: "から", isCorrect: false },
+    ],
+    explanation: "Keberadaan benda mati memakai pola [Tempat] に [Benda] が あります.",
+  },
+  {
+    id: "n5q-18",
+    section: "bunpou_dokkai",
+    promptId: "Pilih kata tanya yang tepat: 'この かさは ____ のですか。' — 'サクラさんのです。'",
+    options: [
+      { id: "a", label: "だれ", isCorrect: true },
+      { id: "b", label: "いつ", isCorrect: false },
+      { id: "c", label: "どこ", isCorrect: false },
+      { id: "d", label: "いくつ", isCorrect: false },
+    ],
+    explanation: "だれの (milik siapa?) dijawab dengan nama pemilik (サクラさんの = milik Sakura).",
+  },
+  {
+    id: "n5q-19",
+    section: "bunpou_dokkai",
+    passageSegments: [
+      { text: "きのう " },
+      { text: "家族", reading: "かぞく" },
+      { text: "と レストランへ " },
+      { text: "行", reading: "い" },
+      { text: "きました。わたしは さかなを " },
+      { text: "食", reading: "た" },
+      { text: "べました。おとうとは にくを 食べました。とても おいしかったです。" },
+    ],
+    promptId: "Siapakah yang memakan daging di restoran kemarin?",
+    options: [
+      { id: "a", label: "Penulis sendiri (わたし)", isCorrect: false },
+      { id: "b", label: "Adik laki-laki (おとうと)", isCorrect: true },
+      { id: "c", label: "Ibu (おかあさん)", isCorrect: false },
+      { id: "d", label: "Teman sekolah", isCorrect: false },
+    ],
+    explanation: "Tertulis: 'おとうとは にくを 食べました' (Adik laki-laki memakan daging).",
+  },
+  {
+    id: "n5q-20",
+    section: "bunpou_dokkai",
+    promptId: "Ubah ke bentuk keinginan: 'Saya ingin pergi ke Jepang' → 'にほんへ ____ です。'",
+    options: [
+      { id: "a", label: "いきたい", isCorrect: true },
+      { id: "b", label: "いくたい", isCorrect: false },
+      { id: "c", label: "いってたい", isCorrect: false },
+      { id: "d", label: "いきません", isCorrect: false },
+    ],
+    explanation: "Pola keinginan memakai akar bentuk-ます + たいです (いきます → いきたいです).",
+  },
 
   // SESI 3: CHOUKAI (4 soal, audio 1x putar di mode simulasi)
   {
@@ -201,5 +306,57 @@ export const JLPT_N5_QUESTIONS: JlptQuestion[] = [
       { id: "d", label: "Tiga tiket kereta", isCorrect: false },
     ],
     explanation: "Audio mengucapkan: 'Tsumetai mizu o hitotsu kudasai' (Tolong satu air dingin).",
+  },
+  {
+    id: "n5q-21",
+    section: "choukai",
+    audioText: "わたしは まいあさ 六時に おきます。",
+    promptId: "Dengarkan audio. Pukul berapa pembicara bangun setiap pagi?",
+    options: [
+      { id: "a", label: "Pukul 5 pagi", isCorrect: false },
+      { id: "b", label: "Pukul 6 pagi", isCorrect: true },
+      { id: "c", label: "Pukul 7 pagi", isCorrect: false },
+      { id: "d", label: "Pukul 8 pagi", isCorrect: false },
+    ],
+    explanation: "Audio menyebutkan 'rokuji ni okimasu' (bangun pukul 6).",
+  },
+  {
+    id: "n5q-22",
+    section: "choukai",
+    audioText: "たんじょうびに ともだちに とけいを もらいました。",
+    promptId: "Dengarkan audio. Hadiah apa yang diterima pembicara saat ulang tahun?",
+    options: [
+      { id: "a", label: "Sepatu", isCorrect: false },
+      { id: "b", label: "Tas", isCorrect: false },
+      { id: "c", label: "Jam tangan", isCorrect: true },
+      { id: "d", label: "Kamus", isCorrect: false },
+    ],
+    explanation: "Tokei (とけい) berarti jam / jam tangan.",
+  },
+  {
+    id: "n5q-23",
+    section: "choukai",
+    audioText: "すみません、ここで しゃしんを とっても いいですか。",
+    promptId: "Dengarkan audio. Izin apa yang sedang ditanyakan pembicara?",
+    options: [
+      { id: "a", label: "Bolehkah memotret di tempat ini", isCorrect: true },
+      { id: "b", label: "Bolehkah makan di ruang tunggu", isCorrect: false },
+      { id: "c", label: "Bolehkah meminjam kamera", isCorrect: false },
+      { id: "d", label: "Bolehkah duduk di kursi ini", isCorrect: false },
+    ],
+    explanation: "'Shashin o tottemo ii desu ka' berarti bolehkah mengambil foto di sini.",
+  },
+  {
+    id: "n5q-24",
+    section: "choukai",
+    audioText: "らいしゅうの どようびに いっしょに えいがを みませんか。",
+    promptId: "Dengarkan audio. Apa ajakan pembicara untuk hari Sabtu minggu depan?",
+    options: [
+      { id: "a", label: "Belajar kanji di perpustakaan", isCorrect: false },
+      { id: "b", label: "Menonton film bersama", isCorrect: true },
+      { id: "c", label: "Makan siang di kantin", isCorrect: false },
+      { id: "d", label: "Mendaki gunung", isCorrect: false },
+    ],
+    explanation: "'Issho ni eiga o mimasen ka' = Maukah menonton film bersama?",
   },
 ];

@@ -1,20 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Flame, Lock } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { ExploreShell, MobileFrame } from "@/components/layout/MobileShell";
 import { ActionButton } from "@/components/ui/Primitives";
-import { TargetGoal } from "@/types/learning";
+import { CloudAuthCard } from "@/components/auth/CloudAuthCard";
 import { KANA_DATA } from "@/data/kana";
 import { READING_ITEMS } from "@/data/reading";
 import { VOCAB_CARDS } from "@/data/vocab";
 
 export default function HomePage() {
-  const { state, hydrated, createAccount } = useApp();
-  const [name, setName] = useState("");
-  const [goal, setGoal] = useState<TargetGoal>("n3");
+  const { state, hydrated } = useApp();
 
   if (!hydrated) {
     return (
@@ -29,88 +27,20 @@ export default function HomePage() {
   if (!state.profile) {
     return (
       <MobileFrame>
-        <div className="flex-1 px-5 py-10 flex flex-col justify-between">
+        <div className="flex-1 px-5 py-8 flex flex-col justify-between gap-6">
           <div>
-            <div className="w-12 h-12 rounded-[14px] bg-[var(--accent)] text-white flex items-center justify-center font-jp text-[24px] font-bold mb-6">
+            <div className="w-12 h-12 rounded-[14px] bg-[var(--accent)] text-white flex items-center justify-center font-jp text-[24px] font-bold mb-5">
               あ
             </div>
-            <h1 className="text-[26px] font-bold tracking-tight text-[var(--text-primary)] leading-snug">
+            <h1 className="text-[25px] font-bold tracking-tight text-[var(--text-primary)] leading-snug">
               Belajar Bahasa Jepang dari Nol sampai N3
             </h1>
-            <p className="text-[15px] text-[var(--text-muted)] mt-3 leading-relaxed">
-              Mulai dari Level 1 menulis Hiragana & Katakana di canvas, lanjut membaca
-              dengan audio, hingga cerita interaktif dan setoran hafalan.
-            </p>
-
-            <div className="mt-8 space-y-5">
-              <div>
-                <label
-                  htmlFor="user-name"
-                  className="block text-[13px] font-semibold text-[var(--text-primary)] mb-2"
-                >
-                  Nama Panggilan
-                </label>
-                <input
-                  id="user-name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Contoh: Raka"
-                  maxLength={24}
-                  className="w-full h-12 px-4 rounded-[12px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-
-              <div>
-                <span className="block text-[13px] font-semibold text-[var(--text-primary)] mb-2">
-                  Target Akhir Belajar
-                </span>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {(
-                    [
-                      { id: "n5", label: "JLPT N5", desc: "Dasar" },
-                      { id: "n4", label: "JLPT N4", desc: "Menengah" },
-                      { id: "n3", label: "JLPT N3", desc: "Lancar" },
-                    ] as const
-                  ).map((item) => {
-                    const selected = goal === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setGoal(item.id)}
-                        className={`min-h-[56px] p-2.5 rounded-[12px] border text-left transition-colors cursor-pointer ${
-                          selected
-                            ? "bg-[var(--accent-soft)] border-[var(--accent)]"
-                            : "bg-[var(--bg-elevated)] border-[var(--border-subtle)]"
-                        }`}
-                      >
-                        <div className="text-[14px] font-bold text-[var(--text-primary)]">
-                          {item.label}
-                        </div>
-                        <div className="text-[12px] text-[var(--text-muted)]">
-                          {item.desc}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-6">
-            <ActionButton
-              onClick={() => createAccount(name, goal)}
-              disabled={name.trim().length === 0}
-            >
-              <span>Buat Akun & Masuk Level 1</span>
-              <ArrowRight className="w-4 h-4" />
-            </ActionButton>
-            <p className="text-[12px] text-[var(--text-muted)] text-center mt-3">
-              Progres tersimpan otomatis di perangkat ini.
+            <p className="text-[14px] text-[var(--text-muted)] mt-2.5 leading-relaxed">
+              Daftar atau masuk dengan email & kata sandi untuk sinkronisasi progres otomatis, atau coba langsung lewat Mode Tamu.
             </p>
           </div>
+
+          <CloudAuthCard mode="onboarding" />
         </div>
       </MobileFrame>
     );

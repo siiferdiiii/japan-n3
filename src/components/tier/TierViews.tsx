@@ -393,6 +393,7 @@ export function TierGrammarView({ tier }: { tier: UpperTierId }) {
   const [step, setStep] = useState<"explain" | "quiz">("explain");
   const [selectedOpt, setSelectedOpt] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [quizIdx, setQuizIdx] = useState(0);
 
   if (!hydrated) {
     return (
@@ -437,6 +438,7 @@ export function TierGrammarView({ tier }: { tier: UpperTierId }) {
               onClick={() => {
                 setActiveId(lesson.id);
                 setStep("explain");
+                setQuizIdx(0);
                 setSelectedOpt(null);
                 setSubmitted(false);
               }}
@@ -449,6 +451,9 @@ export function TierGrammarView({ tier }: { tier: UpperTierId }) {
                 <div className="text-[14px] font-semibold text-[var(--text-primary)] mt-0.5">
                   {lesson.titleId}
                 </div>
+                <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                  {lesson.quizzes.length} soal latihan
+                </div>
               </div>
               {completedSet.has(lesson.id) ? (
                 <CheckCircle2 className="w-5 h-5 text-[var(--success)] shrink-0" />
@@ -460,14 +465,17 @@ export function TierGrammarView({ tier }: { tier: UpperTierId }) {
     );
   }
 
-  const quiz = activeLesson.quizzes[0];
+  const totalSteps = 1 + activeLesson.quizzes.length;
+  const currentStep = step === "explain" ? 1 : 2 + quizIdx;
+  const quiz = activeLesson.quizzes[quizIdx] ?? activeLesson.quizzes[0];
+  const isLastQuiz = quizIdx + 1 >= activeLesson.quizzes.length;
   const selectedObj = quiz.options.find((o) => o.id === selectedOpt);
 
   return (
     <FocusShell
       onCloseClick={() => setActiveId(null)}
-      progressPercent={step === "explain" ? 50 : 100}
-      counterLabel={step === "explain" ? "1/2" : "2/2"}
+      progressPercent={(currentStep / totalSteps) * 100}
+      counterLabel={`${currentStep}/${totalSteps}`}
       centerStage={
         step === "explain" ? (
           <div className="space-y-4">
@@ -575,7 +583,9 @@ export function TierGrammarView({ tier }: { tier: UpperTierId }) {
                 onClick={() => {
                   setSubmitted(true);
                   if (selectedObj?.isCorrect) {
-                    markTierGrammarCompleted(tier, activeLesson.id);
+                    if (isLastQuiz) {
+                      markTierGrammarCompleted(tier, activeLesson.id);
+                    }
                     speakText(
                       `${quiz.beforeBlank}${selectedObj.label.split(" ")[0]}${quiz.afterBlank}`,
                       { lang: "ja-JP", rate: 0.95 }
@@ -587,9 +597,21 @@ export function TierGrammarView({ tier }: { tier: UpperTierId }) {
                 Cek Jawaban
               </ActionButton>
             ) : selectedObj?.isCorrect ? (
-              <ActionButton variant="success" onClick={() => setActiveId(null)}>
-                Selesai Pola Ini
-              </ActionButton>
+              isLastQuiz ? (
+                <ActionButton variant="success" onClick={() => setActiveId(null)}>
+                  Selesai Pola Ini
+                </ActionButton>
+              ) : (
+                <ActionButton
+                  onClick={() => {
+                    setQuizIdx((q) => q + 1);
+                    setSelectedOpt(null);
+                    setSubmitted(false);
+                  }}
+                >
+                  Soal Berikutnya ({quizIdx + 2}/{activeLesson.quizzes.length})
+                </ActionButton>
+              )
             ) : (
               <ActionButton
                 variant="secondary"

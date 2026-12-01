@@ -5,6 +5,8 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import {
@@ -24,11 +26,39 @@ import {
   SrsRating,
   updateStreakIfNeeded,
 } from "@/lib/storage";
+import {
+  CloudUser,
+  fetchCloudState,
+  getSupabaseClient,
+  isSupabaseConfigured,
+  mergeAppStates,
+  signInCloud,
+  signOutCloud,
+  signUpCloud,
+  SyncStatus,
+  upsertCloudState,
+} from "@/lib/supabase";
 
 interface AppContextValue {
   state: AppState;
   hydrated: boolean;
+  cloudUser: CloudUser | null;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  supabaseEnabled: boolean;
   createAccount: (name: string, targetGoal: TargetGoal) => void;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    name: string,
+    targetGoal: TargetGoal,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  signInWithEmail: (
+    email: string,
+    password: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  signOutAccount: () => Promise<void>;
+  syncNow: () => Promise<void>;
   setTheme: (theme: ThemePreference) => void;
   markKanaMastered: (kanaId: string) => void;
   passLevel1Exam: (score: number) => void;
@@ -99,6 +129,130 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => true,
     () => false
   );
+  const supabaseEnabled = isSupabaseConfigured();
+  const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("local");
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const activeUserIdRef = useRef<string | null>(null);
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const pushStateToCloud = useCallback(async (userId: string, snapshot: AppState) => {
+    setSyncStatus("syncing");
+    const res = await upsertCloudState(userId, snapshot);
+    if (res.ok) {
+      setSyncStatus("synced");
+      setSyncError(null);
+    } else {
+      setSyncStatus("error");
+      setSyncError(res.error ?? "Gagal menyinkronkan ke cloud.");
+    }
+  }, []);
+
+  const scheduleCloudSync = useCallback(
+    (snapshot: AppState) => {
+      const userId = activeUserIdRef.current;
+      if (!userId || !snapshot.profile) return;
+
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+      }
+      setSyncStatus("syncing");
+      syncTimerRef.current = setTimeout(() => {
+        void pushStateToCloud(userId, snapshot);
+      }, 650);
+    },
+    [pushStateToCloud]
+  );
+
+  useEffect(() => {
+    if (!hydrated || !supabaseEnabled) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+
+    let cancelled = false;
+
+    const hydrateFromSession = async (
+      userId: string,
+      email: string,
+      metadata?: Record<string, unknown>
+    ) => {
+      if (cancelled) return;
+      activeUserIdRef.current = userId;
+      setCloudUser({ id: userId, email });
+      setSyncStatus("syncing");
+
+      const remote = await fetchCloudState(userId);
+      if (cancelled) return;
+
+      if (remote.error) {
+        setSyncStatus("error");
+        setSyncError(remote.error);
+        return;
+      }
+
+      const local = getClientSnapshot();
+      if (remote.state) {
+        const next = updateStreakIfNeeded(
+          local.profile ? mergeAppStates(local, remote.state) : remote.state
+        );
+        setStoreSnapshot(next);
+        setSyncStatus("synced");
+        setSyncError(null);
+      } else {
+        const metaName =
+          typeof metadata?.name === "string" && metadata.name.trim()
+            ? metadata.name.trim()
+            : email.split("@")[0] || "Pelajar";
+        const metaGoal: TargetGoal =
+          metadata?.target_goal === "n4" || metadata?.target_goal === "n3"
+            ? metadata.target_goal
+            : "n5";
+        const fallback = local.profile
+          ? local
+          : createProfileState(metaName, metaGoal, "light");
+        setStoreSnapshot(fallback);
+        await pushStateToCloud(userId, fallback);
+      }
+    };
+
+    void client.auth.getSession().then(({ data }) => {
+      const user = data.session?.user;
+      if (user && !cancelled) {
+        void hydrateFromSession(
+          user.id,
+          user.email ?? "",
+          user.user_metadata as Record<string, unknown> | undefined
+        );
+      }
+    });
+
+    const { data: authSub } = client.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        activeUserIdRef.current = null;
+        setCloudUser(null);
+        setSyncStatus("local");
+        setSyncError(null);
+      } else if (
+        (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") &&
+        session?.user &&
+        activeUserIdRef.current !== session.user.id
+      ) {
+        void hydrateFromSession(
+          session.user.id,
+          session.user.email ?? "",
+          session.user.user_metadata as Record<string, unknown> | undefined
+        );
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+      }
+      authSub.subscription.unsubscribe();
+    };
+  }, [hydrated, pushStateToCloud, supabaseEnabled]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -111,10 +265,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hydrated, state.profile?.theme]);
 
-  const commit = useCallback((updater: (prev: AppState) => AppState) => {
-    const next = updateStreakIfNeeded(updater(getClientSnapshot()));
-    setStoreSnapshot(next);
-  }, []);
+  const commit = useCallback(
+    (updater: (prev: AppState) => AppState) => {
+      const next = updateStreakIfNeeded(updater(getClientSnapshot()));
+      setStoreSnapshot(next);
+      scheduleCloudSync(next);
+    },
+    [scheduleCloudSync]
+  );
 
   const createAccount = useCallback(
     (name: string, targetGoal: TargetGoal) => {
@@ -123,6 +281,114 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  const signUpWithEmail = useCallback(
+    async (
+      email: string,
+      password: string,
+      name: string,
+      targetGoal: TargetGoal
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const res = await signUpCloud(email, password, name, targetGoal);
+      if (!res.ok || !res.user) {
+        return { ok: false, error: res.error };
+      }
+
+      const local = getClientSnapshot();
+      const cleanName = name.trim() || email.split("@")[0] || "Pelajar";
+      const nextState: AppState = local.profile
+        ? {
+            ...local,
+            profile: {
+              ...local.profile,
+              name: cleanName,
+              targetGoal,
+            },
+          }
+        : createProfileState(cleanName, targetGoal, "light");
+
+      activeUserIdRef.current = res.user.id;
+      setCloudUser(res.user);
+      setStoreSnapshot(nextState);
+      await pushStateToCloud(res.user.id, nextState);
+      return { ok: true };
+    },
+    [pushStateToCloud]
+  );
+
+  const signInWithEmail = useCallback(
+    async (
+      email: string,
+      password: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const res = await signInCloud(email, password);
+      if (!res.ok || !res.user) {
+        return { ok: false, error: res.error };
+      }
+
+      activeUserIdRef.current = res.user.id;
+      setCloudUser(res.user);
+      setSyncStatus("syncing");
+
+      const remote = await fetchCloudState(res.user.id);
+      if (remote.error) {
+        setSyncStatus("error");
+        setSyncError(remote.error);
+        return { ok: false, error: remote.error };
+      }
+
+      const local = getClientSnapshot();
+      if (remote.state) {
+        const next = updateStreakIfNeeded(
+          local.profile ? mergeAppStates(local, remote.state) : remote.state
+        );
+        setStoreSnapshot(next);
+        if (local.profile) {
+          await pushStateToCloud(res.user.id, next);
+        } else {
+          setSyncStatus("synced");
+          setSyncError(null);
+        }
+      } else {
+        const next = local.profile
+          ? local
+          : createProfileState(email.split("@")[0] || "Pelajar", "n5", "light");
+        setStoreSnapshot(next);
+        await pushStateToCloud(res.user.id, next);
+      }
+
+      return { ok: true };
+    },
+    [pushStateToCloud]
+  );
+
+  const signOutAccount = useCallback(async () => {
+    const prevUserId = activeUserIdRef.current;
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    if (prevUserId) {
+      const current = getClientSnapshot();
+      if (current.profile) {
+        await upsertCloudState(prevUserId, current);
+      }
+    }
+    activeUserIdRef.current = null;
+    await signOutCloud();
+    clearAppState();
+    storeSnapshot = INITIAL_APP_STATE;
+    setCloudUser(null);
+    setSyncStatus("local");
+    setSyncError(null);
+    listeners.forEach((l) => l());
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    const userId = activeUserIdRef.current;
+    if (!userId) return;
+    await pushStateToCloud(userId, getClientSnapshot());
+  }, [pushStateToCloud]);
 
   const setTheme = useCallback(
     (theme: ThemePreference) => {
@@ -420,17 +686,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resetProgress = useCallback(() => {
+    const current = getClientSnapshot();
     clearAppState();
+    if (activeUserIdRef.current && current.profile) {
+      const fresh = createProfileState(
+        current.profile.name,
+        current.profile.targetGoal,
+        current.profile.theme
+      );
+      setStoreSnapshot(fresh);
+      void pushStateToCloud(activeUserIdRef.current, fresh);
+      return;
+    }
     storeSnapshot = INITIAL_APP_STATE;
     listeners.forEach((l) => l());
-  }, []);
+  }, [pushStateToCloud]);
 
   return (
     <AppContext.Provider
       value={{
         state,
         hydrated,
+        cloudUser,
+        syncStatus,
+        syncError,
+        supabaseEnabled,
         createAccount,
+        signUpWithEmail,
+        signInWithEmail,
+        signOutAccount,
+        syncNow,
         setTheme,
         markKanaMastered,
         passLevel1Exam,

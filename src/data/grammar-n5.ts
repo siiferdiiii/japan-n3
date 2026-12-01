@@ -60,6 +60,58 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
           },
         ],
       },
+      {
+        id: "gq-1b",
+        prompt: "Ubah ke bentuk negatif sopan: 'Dia bukan guru' → 'たなかさんは せんせい ____。'",
+        beforeBlank: "たなかさんは せんせい ",
+        afterBlank: "。",
+        options: [
+          {
+            id: "a",
+            label: "ではありません",
+            isCorrect: true,
+            explanation: "Tepat! Bentuk negatif sopan dari です adalah ではありません / じゃありません.",
+          },
+          {
+            id: "b",
+            label: "ですか",
+            isCorrect: false,
+            explanation: "ですか digunakan untuk bertanya, bukan menyangkal.",
+          },
+          {
+            id: "c",
+            label: "をです",
+            isCorrect: false,
+            explanation: "を tidak bisa digabung langsung dengan です.",
+          },
+        ],
+      },
+      {
+        id: "gq-1c",
+        prompt: "Lengkapi kalimat tanya tentang harga: 'この りんごは いくら ____。'",
+        beforeBlank: "この りんごは いくら ",
+        afterBlank: "。",
+        options: [
+          {
+            id: "a",
+            label: "ですか",
+            isCorrect: true,
+            explanation: "Benar! Menambahkan か di akhir です mengubah kalimat menjadi pertanyaan.",
+          },
+          {
+            id: "b",
+            label: "です",
+            isCorrect: false,
+            explanation: "Tanpa か, kalimat berakhir sebagai pernyataan biasa.",
+          },
+          {
+            id: "c",
+            label: "ますか",
+            isCorrect: false,
+            explanation: "ますか dipakai untuk kata kerja, bukan kata benda/tanya いくら.",
+          },
+        ],
+      },
     ],
   },
   {
@@ -120,6 +172,32 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
           },
         ],
       },
+      {
+        id: "gq-2b",
+        prompt: "Pilih kata kerja dan partikel tepat untuk 'Menonton film': 'えいが ____。'",
+        beforeBlank: "えいが ",
+        afterBlank: "。",
+        options: [
+          {
+            id: "a",
+            label: "を みます",
+            isCorrect: true,
+            explanation: "Betul! えいが (film) adalah objek langsung → を + みます (menonton).",
+          },
+          {
+            id: "b",
+            label: "に ききます",
+            isCorrect: false,
+            explanation: "ききます berarti mendengar, bukan menonton film.",
+          },
+          {
+            id: "c",
+            label: "で のみます",
+            isCorrect: false,
+            explanation: "のみます berarti minum.",
+          },
+        ],
+      },
     ],
   },
   {
@@ -177,6 +255,32 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
             label: "Dibaca 'o'",
             isCorrect: false,
             explanation: "Yang dibaca 'o' adalah partikel objek を.",
+          },
+        ],
+      },
+      {
+        id: "gq-3b",
+        prompt: "Lengkapi kalimat: '来週、友達 ____ 国へ 帰ります。' (Pulang bersama teman)",
+        beforeBlank: "友達 ",
+        afterBlank: " 国へ 帰ります。",
+        options: [
+          {
+            id: "a",
+            label: "と",
+            isCorrect: true,
+            explanation: "Benar! Partikel と menandai 'bersama (teman)'.",
+          },
+          {
+            id: "b",
+            label: "を",
+            isCorrect: false,
+            explanation: "を menandai objek langsung kata kerja transitif.",
+          },
+          {
+            id: "c",
+            label: "に",
+            isCorrect: false,
+            explanation: "Tujuan '国へ' sudah memakai へ; pendamping aksi memakai と.",
           },
         ],
       },
@@ -242,6 +346,32 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
           },
         ],
       },
+      {
+        id: "gq-4b",
+        prompt: "Pilih partikel tempat aksi: 'perpustakaan ____ benkyou shimasu' (Belajar di perpustakaan)",
+        beforeBlank: "としょかん ",
+        afterBlank: " べんきょうします。",
+        options: [
+          {
+            id: "a",
+            label: "で",
+            isCorrect: true,
+            explanation: "Tepat! で menandai lokasi terjadinya aktivitas aktif (belajar, makan, bekerja).",
+          },
+          {
+            id: "b",
+            label: "へ",
+            isCorrect: false,
+            explanation: "へ menandai arah tujuan pergi, bukan tempat berlangsungnya aktivitas.",
+          },
+          {
+            id: "c",
+            label: "を",
+            isCorrect: false,
+            explanation: "を menandai objek langsung.",
+          },
+        ],
+      },
     ],
   },
   {
@@ -297,6 +427,32 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
             label: "のむください",
             isCorrect: false,
             explanation: "Sebelum ください harus memakai bentuk-て, bukan bentuk kamus.",
+          },
+        ],
+      },
+      {
+        id: "gq-5b",
+        prompt: "Ubah 書きます (menulis) menjadi 'Tolong tulis nama di sini':",
+        beforeBlank: "ここに なまえを ",
+        afterBlank: "。",
+        options: [
+          {
+            id: "a",
+            label: "かいてください",
+            isCorrect: true,
+            explanation: "Betul! 書きます (akhiran -き) berubah menjadi いて → かいてください.",
+          },
+          {
+            id: "b",
+            label: "かきてください",
+            isCorrect: false,
+            explanation: "Akhiran -き grup I berubah jadi -いて, bukan -きて.",
+          },
+          {
+            id: "c",
+            label: "かんでください",
+            isCorrect: false,
+            explanation: "Akhiran -んで berasal dari -び/-み/-に, bukan -き.",
           },
         ],
       },
@@ -357,6 +513,32 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
             label: "かいません",
             isCorrect: false,
             explanation: "かいません berarti 'tidak membeli' (present), bukan bentuk lampau.",
+          },
+        ],
+      },
+      {
+        id: "gq-6b",
+        prompt: "Ubah ke bentuk lampau negatif ('Kemarin tidak makan'): 'きのう ごはんを ____。'",
+        beforeBlank: "きのう ごはんを ",
+        afterBlank: "。",
+        options: [
+          {
+            id: "a",
+            label: "たべませんでした",
+            isCorrect: true,
+            explanation: "Benar! Lampau negatif sopan adalah 〜ませんでした (tidak/belum makan kemarin).",
+          },
+          {
+            id: "b",
+            label: "たべません",
+            isCorrect: false,
+            explanation: "たべません adalah negatif present/akan datang, belum menandai lampau.",
+          },
+          {
+            id: "c",
+            label: "たべました",
+            isCorrect: false,
+            explanation: "たべました berarti sudah makan (positif lampau).",
           },
         ],
       },

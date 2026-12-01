@@ -2,10 +2,22 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Moon, RotateCcw, Sun, Monitor } from "lucide-react";
+import {
+  CheckCircle2,
+  Cloud,
+  CloudOff,
+  Loader2,
+  LogOut,
+  Monitor,
+  Moon,
+  RefreshCw,
+  RotateCcw,
+  Sun,
+} from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { ExploreShell, MobileFrame } from "@/components/layout/MobileShell";
 import { ActionButton } from "@/components/ui/Primitives";
+import { CloudAuthCard } from "@/components/auth/CloudAuthCard";
 import { KANA_DATA } from "@/data/kana";
 import { READING_ITEMS } from "@/data/reading";
 import { VOCAB_CARDS } from "@/data/vocab";
@@ -13,8 +25,19 @@ import { ThemePreference } from "@/types/learning";
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { state, hydrated, setTheme, resetProgress } = useApp();
+  const {
+    state,
+    hydrated,
+    cloudUser,
+    syncStatus,
+    syncError,
+    setTheme,
+    resetProgress,
+    signOutAccount,
+    syncNow,
+  } = useApp();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   if (!hydrated) {
     return (
@@ -98,6 +121,92 @@ export default function ProfilePage() {
                 );
               })}
             </div>
+          </section>
+
+          <section className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
+                  Akun & Sinkronisasi Cloud
+                </h2>
+                {cloudUser ? (
+                  <p className="text-[13px] text-[var(--text-muted)] mt-0.5 truncate">
+                    {cloudUser.email}
+                  </p>
+                ) : (
+                  <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                    Mode Tamu — progres tersimpan di browser ini saja
+                  </p>
+                )}
+              </div>
+
+              {cloudUser ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] shrink-0">
+                  {syncStatus === "syncing" ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+                      <span>Sync...</span>
+                    </>
+                  ) : syncStatus === "error" ? (
+                    <>
+                      <CloudOff className="w-3.5 h-3.5 text-[var(--error)]" />
+                      <span className="text-[var(--error)]">Gagal Sync</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)]" />
+                      <span>Tersinkron</span>
+                    </>
+                  )}
+                </span>
+              ) : (
+                <Cloud className="w-5 h-5 text-[var(--text-muted)] shrink-0" />
+              )}
+            </div>
+
+            {cloudUser ? (
+              <div className="space-y-2.5 pt-1">
+                {syncError && (
+                  <p className="text-[12px] text-[var(--error)] leading-snug">
+                    {syncError}
+                  </p>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <ActionButton
+                    variant="secondary"
+                    onClick={() => void syncNow()}
+                    disabled={syncStatus === "syncing"}
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                    <span>Sinkronkan</span>
+                  </ActionButton>
+                  <ActionButton
+                    variant="outline"
+                    disabled={signingOut}
+                    onClick={async () => {
+                      setSigningOut(true);
+                      await signOutAccount();
+                      setSigningOut(false);
+                      router.push("/");
+                    }}
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>{signingOut ? "Keluar..." : "Keluar"}</span>
+                  </ActionButton>
+                </div>
+              </div>
+            ) : (
+              <div className="pt-2 border-t border-[var(--border-subtle)]">
+                <p className="text-[12px] text-[var(--text-muted)] mb-3 leading-relaxed">
+                  Hubungkan akun Email & Kata Sandi supaya hafalan kana, SRS, dan progres N5–N3 aman tersimpan di cloud.
+                </p>
+                <CloudAuthCard
+                  mode="upgrade"
+                  defaultName={profile.name}
+                  defaultGoal={profile.targetGoal}
+                />
+              </div>
+            )}
           </section>
 
           <section className="pt-2">
