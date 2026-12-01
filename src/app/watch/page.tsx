@@ -6,9 +6,9 @@ import {
   Bookmark,
   BookmarkCheck,
   Clock,
-  FileText,
   Link2,
   Loader2,
+  Mic,
   Play,
   RotateCcw,
 } from "lucide-react";
@@ -17,6 +17,11 @@ import { ActionButton, ColoredSpanText } from "@/components/ui/Primitives";
 import { useApp } from "@/components/providers/AppProvider";
 import type { TranscriptSegment } from "@/lib/transcript-translate";
 import { parseManualSubtitleText } from "@/lib/manual-subtitles";
+import {
+  evaluateRecallMatch,
+  isSpeechRecognitionSupported,
+  startJapaneseVoiceRecognition,
+} from "@/lib/audio";
 import { CURATED_WATCH_VIDEOS, type CuratedWatchVideo } from "@/data/curated-videos";
 
 interface LoadedVideo {
@@ -30,6 +35,7 @@ interface YTPlayerInstance {
   getCurrentTime: () => number;
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   playVideo: () => void;
+  pauseVideo?: () => void;
   setPlaybackRate: (rate: number) => void;
   destroy: () => void;
 }
@@ -83,6 +89,20 @@ export default function WatchPage() {
   const [showManualBox, setShowManualBox] = useState(false);
   const [manualSubText, setManualSubText] = useState("");
   const [manualLoading, setManualLoading] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>("Semua");
+  const [shadowListeningSegId, setShadowListeningSegId] = useState<string | null>(null);
+  const [shadowFeedback, setShadowFeedback] = useState<{
+    segId: string;
+    matched: boolean;
+    message: string;
+  } | null>(null);
+
+  const speechSupported = isSpeechRecognitionSupported();
+
+  const filteredCuratedVideos = useMemo(() => {
+    if (selectedCategory === "Semua") return CURATED_WATCH_VIDEOS;
+    return CURATED_WATCH_VIDEOS.filter((v) => v.levelBadge === selectedCategory);
+  }, [selectedCategory]);
 
   const playerHostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
@@ -458,19 +478,6 @@ export default function WatchPage() {
               )}
             </ActionButton>
 
-            <button
-              type="button"
-              onClick={() => setShowManualBox((v) => !v)}
-              className="w-full py-2 text-[12px] font-semibold text-[var(--text-muted)] hover:text-[var(--accent)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>
-                {showManualBox
-                  ? "Tutup Input Subtitle Manual"
-                  : "Atau tempel subtitle manual (SRT / teks Jepang)"}
-              </span>
-            </button>
-
             {showManualBox ? (
               <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2.5">
                 <textarea
@@ -483,10 +490,9 @@ export default function WatchPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <ActionButton
                     variant="secondary"
-                    onClick={handlePlayVideoOnly}
-                    disabled={!extractLocalVideoId(urlInput)}
+                    onClick={() => setShowManualBox(false)}
                   >
-                    Putar Video Saja
+                    Tutup
                   </ActionButton>
                   <ActionButton
                     onClick={handleLoadManualSubtitles}
@@ -503,12 +509,35 @@ export default function WatchPage() {
             ) : null}
           </section>
 
-          <section className="space-y-2.5">
-            <h2 className="text-[14px] font-semibold text-[var(--text-muted)]">
-              Video Siap Putar (Transkrip & Terjemahan Siap)
-            </h2>
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[14px] font-semibold text-[var(--text-muted)]">
+                Video Siap Putar ({filteredCuratedVideos.length})
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {["Semua", "Anime & Dialog", "JLPT N5", "JLPT N4", "JLPT N3"].map((cat) => {
+                const active = selectedCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[var(--accent)] text-white border-[var(--accent)]"
+                        : "bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-subtle)]"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="space-y-2.5">
-              {CURATED_WATCH_VIDEOS.map((item) => (
+              {filteredCuratedVideos.map((item) => (
                 <button
                   key={item.videoId}
                   type="button"
@@ -842,6 +871,67 @@ export default function WatchPage() {
                           seg.idText
                         )}
                       </p>
+                    ) : null}
+
+                    {isActive && speechSupported ? (
+                      <div className="mt-2 pt-2 border-t border-[var(--border-subtle)]/70 flex items-center justify-between gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            playerRef.current?.pauseVideo?.();
+                            setShadowListeningSegId(seg.id);
+                            setShadowFeedback(null);
+                            startJapaneseVoiceRecognition(
+                              ({ transcript }) => {
+                                setShadowListeningSegId(null);
+                                const cleanTarget = seg.jp.replace(/[。、！？「」\[\]（）\s]/g, "");
+                                const res = evaluateRecallMatch(transcript, [seg.jp, cleanTarget]);
+                                setShadowFeedback({
+                                  segId: seg.id,
+                                  matched: res.matched,
+                                  message: res.matched
+                                    ? `Bagus! Terdengar "${transcript}"`
+                                    : `Terdengar "${transcript}" — coba tirukan lagi`,
+                                });
+                              },
+                              (errMsg) => {
+                                setShadowListeningSegId(null);
+                                setShadowFeedback({
+                                  segId: seg.id,
+                                  matched: false,
+                                  message: errMsg,
+                                });
+                              },
+                              () => setShadowListeningSegId(null)
+                            );
+                          }}
+                          className={`px-2.5 py-1 rounded-[8px] border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            shadowListeningSegId === seg.id
+                              ? "bg-[var(--accent)] text-white border-[var(--accent)]"
+                              : "bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)]"
+                          }`}
+                        >
+                          <Mic className="w-3.5 h-3.5" />
+                          <span>
+                            {shadowListeningSegId === seg.id
+                              ? "Mendengarkan..."
+                              : "Latih Ucapkan"}
+                          </span>
+                        </button>
+
+                        {shadowFeedback && shadowFeedback.segId === seg.id ? (
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              shadowFeedback.matched
+                                ? "text-[var(--success)]"
+                                : "text-[var(--error)]"
+                            }`}
+                          >
+                            {shadowFeedback.message}
+                          </span>
+                        ) : null}
+                      </div>
                     ) : null}
 
                     {isActive && showWordColors && seg.pairs && seg.pairs.length > 1 ? (
