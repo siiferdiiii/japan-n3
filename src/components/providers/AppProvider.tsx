@@ -71,6 +71,7 @@ interface AppContextValue {
   markStoryCompleted: (storyId: string, score: number) => void;
   markKanjiN5Mastered: (kanjiId: string) => void;
   markGrammarN5Completed: (lessonId: string) => void;
+  markDokkaiCompleted: (passageId: string) => void;
   recordJlptN5Result: (score: number, passed: boolean) => void;
   markTierKanjiMastered: (tier: "n4" | "n3", kanjiId: string) => void;
   markTierGrammarCompleted: (tier: "n4" | "n3", lessonId: string) => void;
@@ -595,6 +596,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [commit]
   );
 
+  const markDokkaiCompleted = useCallback(
+    (passageId: string) => {
+      commit((prev) => {
+        const list = prev.progress.dokkaiCompletedIds ?? [];
+        if (list.includes(passageId)) return prev;
+        return {
+          ...prev,
+          progress: {
+            ...prev.progress,
+            dokkaiCompletedIds: [...list, passageId],
+          },
+        };
+      });
+    },
+    [commit]
+  );
+
   const recordJlptN5Result = useCallback(
     (score: number, passed: boolean) => {
       commit((prev) => ({
@@ -822,6 +840,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         markStoryCompleted,
         markKanjiN5Mastered,
         markGrammarN5Completed,
+        markDokkaiCompleted,
         recordJlptN5Result,
         markTierKanjiMastered,
         markTierGrammarCompleted,

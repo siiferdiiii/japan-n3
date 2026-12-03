@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   BookText,
   CheckCircle2,
   Clock,
@@ -19,7 +20,7 @@ import { FocusShell, MobileFrame } from "@/components/layout/MobileShell";
 import { KanjiLegoView } from "@/components/kanji/KanjiLegoView";
 import { GrammarStudioView } from "@/components/grammar/GrammarStudioView";
 import { ActionButton, JapaneseText } from "@/components/ui/Primitives";
-import { JlptSectionId } from "@/types/learning";
+import { JlptQuestion, JlptSectionId } from "@/types/learning";
 import { speakText, stopAllAudio } from "@/lib/audio";
 
 export function TierHubView({ tier }: { tier: UpperTierId }) {
@@ -95,6 +96,33 @@ export function TierHubView({ tier }: { tier: UpperTierId }) {
           </div>
         </Link>
 
+        {config.dokkai && config.dokkai.length > 0 ? (
+          <Link href={`${config.basePath}/dokkai`} className="block">
+            <div className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] transition-colors flex items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-[15px] font-bold text-[var(--text-primary)]">
+                    3. Bacaan Dokkai {tier.toUpperCase()} (Tap-to-Peek)
+                  </div>
+                  <p className="text-[13px] text-[var(--text-muted)] mt-1 leading-relaxed">
+                    Ketuk kata untuk arti &amp; simpan ke flashcard (
+                    {
+                      config.dokkai.filter((d) =>
+                        (state.progress.dokkaiCompletedIds ?? []).includes(d.id)
+                      ).length
+                    }
+                    /{config.dokkai.length} bacaan).
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[var(--accent)] shrink-0" />
+            </div>
+          </Link>
+        ) : null}
+
         <Link href={`${config.basePath}/exam`} className="block">
           <div className="p-4 rounded-[16px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent)] transition-colors flex items-center justify-between gap-3">
             <div className="flex items-start gap-3">
@@ -113,10 +141,10 @@ export function TierHubView({ tier }: { tier: UpperTierId }) {
               </div>
               <div>
                 <div className="text-[15px] font-bold text-[var(--text-primary)]">
-                  3. Simulasi Ujian JLPT {tier.toUpperCase()}
+                  {config.dokkai?.length ? 4 : 3}. Simulasi Ujian JLPT {tier.toUpperCase()}
                 </div>
                 <p className="text-[13px] text-[var(--text-muted)] mt-1 leading-relaxed">
-                  Ujian bertimer 3 sesi: Mojigoi, Bunpou & Dokkai, dan Choukai.
+                  Ujian bertimer 3 sesi ({config.examQuestions.length} soal): Mojigoi, Bunpou &amp; Dokkai, Choukai.
                 </p>
                 {tierProg.bestScore > 0 ? (
                   <p className="text-[12px] font-semibold text-[var(--success)] mt-1">
@@ -195,10 +223,30 @@ function formatTimer(sec: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+function pickRandomPerSection(
+  sections: { id: JlptSectionId }[],
+  questions: JlptQuestion[],
+  perSectionLimit: number
+): JlptQuestion[] {
+  const result: JlptQuestion[] = [];
+  for (const sec of sections) {
+    const pool = questions.filter((q) => q.section === sec.id);
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    result.push(...shuffled.slice(0, perSectionLimit));
+  }
+  return result;
+}
+
 export function TierExamView({ tier }: { tier: UpperTierId }) {
   const { hydrated, recordTierExamResult, recordMistakes, resolveMistake } = useApp();
   const config = TIER_CONFIGS[tier];
+  const hasQuickMode = config.examQuestions.length > 24;
+
   const [phase, setPhase] = useState<"briefing" | "active" | "report">("briefing");
+  const [examMode, setExamMode] = useState<"quick" | "full">("quick");
+  const [activeQuestions, setActiveQuestions] = useState<JlptQuestion[]>(() =>
+    hasQuickMode ? config.examQuestions.slice(0, 24) : config.examQuestions
+  );
   const [sectionIdx, setSectionIdx] = useState(0);
   const [questionIdx, setQuestionIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(config.examSections[0].durationSeconds);
@@ -208,22 +256,22 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
 
   const activeSection = config.examSections[sectionIdx];
   const sectionQuestions = useMemo(
-    () => config.examQuestions.filter((q) => q.section === activeSection.id),
-    [config.examQuestions, activeSection.id]
+    () => activeQuestions.filter((q) => q.section === activeSection.id),
+    [activeQuestions, activeSection.id]
   );
   const currentQuestion = sectionQuestions[questionIdx];
 
   const finishExam = useCallback(
     (finalAnswers: Record<string, string>) => {
       stopAllAudio();
-      const totalCorrect = config.examQuestions.filter((q) => {
+      const totalCorrect = activeQuestions.filter((q) => {
         const chosen = finalAnswers[q.id];
         return q.options.some((o) => o.id === chosen && o.isCorrect);
       }).length;
-      const overallPct = Math.round((totalCorrect / config.examQuestions.length) * 100);
+      const overallPct = Math.round((totalCorrect / activeQuestions.length) * 100);
       const passed = overallPct >= 60;
       const wrongIds: string[] = [];
-      for (const q of config.examQuestions) {
+      for (const q of activeQuestions) {
         const chosen = finalAnswers[q.id];
         const isRight = q.options.some((o) => o.id === chosen && o.isCorrect);
         if (isRight) {
@@ -238,7 +286,7 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
       recordTierExamResult(tier, overallPct, passed);
       setPhase("report");
     },
-    [config.examQuestions, recordTierExamResult, recordMistakes, resolveMistake, tier]
+    [activeQuestions, recordTierExamResult, recordMistakes, resolveMistake, tier]
   );
 
   const advanceSectionOrFinish = useCallback(
@@ -248,12 +296,16 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
         const nextIdx = sectionIdx + 1;
         setSectionIdx(nextIdx);
         setQuestionIdx(0);
-        setSecondsLeft(config.examSections[nextIdx].durationSeconds);
+        setSecondsLeft(
+          hasQuickMode && examMode === "quick"
+            ? Math.round(config.examSections[nextIdx].durationSeconds / 2)
+            : config.examSections[nextIdx].durationSeconds
+        );
       } else {
         finishExam(currentAnswers);
       }
     },
-    [sectionIdx, config.examSections, finishExam]
+    [sectionIdx, config.examSections, finishExam, hasQuickMode, examMode]
   );
 
   useEffect(() => {
@@ -281,10 +333,20 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
     );
   }
 
-  const startExam = () => {
+  const startExam = (chosenMode: "quick" | "full" = examMode) => {
+    const selected =
+      hasQuickMode && chosenMode === "quick"
+        ? pickRandomPerSection(config.examSections, config.examQuestions, 8)
+        : config.examQuestions;
+    setExamMode(chosenMode);
+    setActiveQuestions(selected);
     setSectionIdx(0);
     setQuestionIdx(0);
-    setSecondsLeft(config.examSections[0].durationSeconds);
+    setSecondsLeft(
+      hasQuickMode && chosenMode === "quick"
+        ? Math.round(config.examSections[0].durationSeconds / 2)
+        : config.examSections[0].durationSeconds
+    );
     setAnswers({});
     setAudioPlayedMap({});
     setPhase("active");
@@ -306,35 +368,77 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
               Simulasi Ujian JLPT {tier.toUpperCase()}
             </h1>
             <p className="text-[13px] text-[var(--text-muted)]">
-              3 Sesi Resmi · Total {config.examQuestions.length} Soal
+              3 Sesi Resmi · Bank {config.examQuestions.length} Soal
             </p>
           </div>
         </header>
 
         <main className="flex-1 px-5 py-5 flex flex-col justify-between">
-          <div className="space-y-3">
-            {config.examSections.map((sec) => (
-              <div
-                key={sec.id}
-                className="p-4 rounded-[14px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="text-[15px] font-bold text-[var(--text-primary)]">
-                    {sec.title}
+          <div className="space-y-4">
+            {hasQuickMode ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setExamMode("quick")}
+                  className={`p-3 rounded-[12px] border text-left cursor-pointer ${
+                    examMode === "quick"
+                      ? "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]"
+                      : "bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-muted)]"
+                  }`}
+                >
+                  <div className="text-[13px] font-bold">Paket Acak (24 Soal)</div>
+                  <div className="text-[11px] opacity-80 mt-0.5">8 soal acak tiap sesi</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExamMode("full")}
+                  className={`p-3 rounded-[12px] border text-left cursor-pointer ${
+                    examMode === "full"
+                      ? "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]"
+                      : "bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-muted)]"
+                  }`}
+                >
+                  <div className="text-[13px] font-bold">
+                    Simulasi Penuh ({config.examQuestions.length} Soal)
                   </div>
-                  <div className="text-[13px] text-[var(--text-muted)] mt-0.5">
-                    {sec.subtitle}
+                  <div className="text-[11px] opacity-80 mt-0.5">
+                    Seluruh bank soal {tier.toUpperCase()}
                   </div>
-                </div>
-                <div className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--accent)]">
-                  <Clock className="w-4 h-4" />
-                  <span>{Math.round(sec.durationSeconds / 60)}m</span>
-                </div>
+                </button>
               </div>
-            ))}
+            ) : null}
+
+            <div className="space-y-3">
+              {config.examSections.map((sec) => (
+                <div
+                  key={sec.id}
+                  className="p-4 rounded-[14px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="text-[15px] font-bold text-[var(--text-primary)]">
+                      {sec.title}
+                    </div>
+                    <div className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                      {sec.subtitle}
+                    </div>
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--accent)]">
+                    <Clock className="w-4 h-4" />
+                    <span>
+                      {Math.round(
+                        (hasQuickMode && examMode === "quick"
+                          ? sec.durationSeconds / 2
+                          : sec.durationSeconds) / 60
+                      )}
+                      m
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
-          <ActionButton onClick={startExam}>
+          <ActionButton onClick={() => startExam(examMode)}>
             Mulai Simulasi JLPT {tier.toUpperCase()}
           </ActionButton>
         </main>
@@ -344,16 +448,21 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
 
   if (phase === "report") {
     const reports = config.examSections.map((sec) => {
-      const qs = config.examQuestions.filter((q) => q.section === sec.id);
+      const qs = activeQuestions.filter((q) => q.section === sec.id);
       const correct = qs.filter((q) => {
         const chosen = answers[q.id];
         return q.options.some((o) => o.id === chosen && o.isCorrect);
       }).length;
-      return { ...sec, correct, total: qs.length, pct: Math.round((correct / qs.length) * 100) };
+      return {
+        ...sec,
+        correct,
+        total: qs.length,
+        pct: qs.length > 0 ? Math.round((correct / qs.length) * 100) : 0,
+      };
     });
 
     const totalCorrect = reports.reduce((sum, r) => sum + r.correct, 0);
-    const overallPct = Math.round((totalCorrect / config.examQuestions.length) * 100);
+    const overallPct = Math.round((totalCorrect / activeQuestions.length) * 100);
     const passed = overallPct >= 60;
     const weakest = [...reports].sort((a, b) => a.pct - b.pct)[0];
     const adviceHref: Record<JlptSectionId, string> = {
@@ -383,7 +492,7 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
               </h2>
               <p className="text-[15px] text-[var(--text-muted)] mt-1">
                 Skor Total: <strong className="text-[var(--text-primary)]">{overallPct}%</strong> (
-                {totalCorrect}/{config.examQuestions.length} benar)
+                {totalCorrect}/{activeQuestions.length} benar)
               </p>
             </div>
 
@@ -417,7 +526,7 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
           </div>
 
           <div className="pt-5 space-y-2.5">
-            <ActionButton onClick={startExam}>Ulangi Simulasi</ActionButton>
+            <ActionButton onClick={() => startExam(examMode)}>Ulangi Simulasi</ActionButton>
             <Link href={config.basePath} className="block">
               <ActionButton variant="ghost">Kembali ke Tier {tier.toUpperCase()}</ActionButton>
             </Link>
@@ -433,7 +542,7 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
     config.examSections
       .slice(0, sectionIdx)
       .reduce(
-        (sum, s) => sum + config.examQuestions.filter((q) => q.section === s.id).length,
+        (sum, s) => sum + activeQuestions.filter((q) => q.section === s.id).length,
         0
       ) +
     questionIdx +
@@ -445,7 +554,7 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
         stopAllAudio();
         setPhase("briefing");
       }}
-      progressPercent={(doneCount / config.examQuestions.length) * 100}
+      progressPercent={(doneCount / activeQuestions.length) * 100}
       counterLabel={`${formatTimer(secondsLeft)} · ${questionIdx + 1}/${sectionQuestions.length}`}
       centerStage={
         <div className="space-y-4">

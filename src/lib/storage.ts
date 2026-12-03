@@ -18,6 +18,7 @@ export const DEFAULT_PROGRESS: LevelProgress = {
 
   kanjiN5MasteredIds: [],
   grammarN5CompletedIds: [],
+  dokkaiCompletedIds: [],
   jlptN5BestScore: 0,
   jlptN5Passed: false,
 

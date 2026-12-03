@@ -35,6 +35,7 @@ export interface LevelProgress {
 
   kanjiN5MasteredIds: string[];
   grammarN5CompletedIds: string[];
+  dokkaiCompletedIds: string[];
   jlptN5BestScore: number;
   jlptN5Passed: boolean;
 
@@ -198,6 +199,43 @@ export interface ReadingExamQuestion {
   explanation: string;
 }
 
+export interface DokkaiToken {
+  text: string;
+  reading?: string;
+  romaji?: string;
+  meaningId?: string;
+  grammarNote?: string;
+  partOfSpeech?: string;
+  colorIdx?: number;
+}
+
+export interface DokkaiSentence {
+  tokens: DokkaiToken[];
+  indonesian: string;
+  audioText: string;
+}
+
+export interface DokkaiQuestion {
+  id: string;
+  promptId: string;
+  options: {
+    id: string;
+    label: string;
+    isCorrect: boolean;
+  }[];
+  explanation: string;
+}
+
+export interface DokkaiPassage {
+  id: string;
+  tier: "n5" | "n4" | "n3";
+  categoryBadge: string;
+  titleJp: string;
+  titleId: string;
+  sentences: DokkaiSentence[];
+  questions: DokkaiQuestion[];
+}
+
 export type VocabLevel = "dasar" | "n5" | "n4" | "n3" | "video";
 
 export type VocabCategory =
@@ -326,6 +364,43 @@ export interface GrammarScrambleItem {
   explanation: string;
 }
 
+export interface DokkaiToken {
+  text: string;
+  reading?: string;
+  romaji?: string;
+  meaningId?: string;
+  grammarNote?: string;
+  partOfSpeech?: string;
+  colorIdx?: number;
+}
+
+export interface DokkaiSentence {
+  tokens: DokkaiToken[];
+  indonesian: string;
+  audioText: string;
+}
+
+export interface DokkaiQuestion {
+  id: string;
+  promptId: string;
+  options: {
+    id: string;
+    label: string;
+    isCorrect: boolean;
+  }[];
+  explanation: string;
+}
+
+export interface DokkaiPassage {
+  id: string;
+  tier: "n5" | "n4" | "n3";
+  categoryBadge: string;
+  titleJp: string;
+  titleId: string;
+  sentences: DokkaiSentence[];
+  questions: DokkaiQuestion[];
+}
+
 export interface GrammarN5Lesson {
   id: string;
   pattern: string;
@@ -363,4 +438,41 @@ export interface JlptQuestion {
     isCorrect: boolean;
   }[];
   explanation: string;
+}
+
+export interface DokkaiToken {
+  text: string;
+  reading?: string;
+  romaji?: string;
+  meaningId?: string;
+  grammarNote?: string;
+  partOfSpeech?: string;
+  colorIdx?: number;
+}
+
+export interface DokkaiSentence {
+  tokens: DokkaiToken[];
+  indonesian: string;
+  audioText: string;
+}
+
+export interface DokkaiQuestion {
+  id: string;
+  promptId: string;
+  options: {
+    id: string;
+    label: string;
+    isCorrect: boolean;
+  }[];
+  explanation: string;
+}
+
+export interface DokkaiPassage {
+  id: string;
+  tier: "n5" | "n4" | "n3";
+  categoryBadge: string;
+  titleJp: string;
+  titleId: string;
+  sentences: DokkaiSentence[];
+  questions: DokkaiQuestion[];
 }

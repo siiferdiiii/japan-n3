@@ -347,6 +347,10 @@ export function mergeAppStates(localState: AppState, cloudState: AppState): AppS
 
       kanjiN5MasteredIds: uniqueStrings(lp.kanjiN5MasteredIds, cp.kanjiN5MasteredIds),
       grammarN5CompletedIds: uniqueStrings(lp.grammarN5CompletedIds, cp.grammarN5CompletedIds),
+      dokkaiCompletedIds: uniqueStrings(
+        lp.dokkaiCompletedIds ?? [],
+        cp.dokkaiCompletedIds ?? []
+      ),
       jlptN5BestScore: Math.max(lp.jlptN5BestScore, cp.jlptN5BestScore),
       jlptN5Passed: lp.jlptN5Passed || cp.jlptN5Passed,
 

@@ -1,6 +1,8 @@
 import { GrammarN5Lesson } from "@/types/learning";
+import { GRAMMAR_N5_PARTICLES } from "@/data/n5/grammar-n5-particles";
+import { GRAMMAR_N5_FORMS } from "@/data/n5/grammar-n5-forms";
 
-export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
+const GRAMMAR_N5_CORE: GrammarN5Lesson[] = [
   {
     id: "g-wa-desu",
     pattern: "〜は 〜です",
@@ -616,4 +618,10 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
       explanation: "Waktu lampau (きのう) + objek (テレビを) + bentuk lampau negatif (みませんでした).",
     },
   },
+];
+
+export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
+  ...GRAMMAR_N5_CORE,
+  ...GRAMMAR_N5_PARTICLES,
+  ...GRAMMAR_N5_FORMS,
 ];

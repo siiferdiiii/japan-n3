@@ -11,6 +11,17 @@ import { speakText, stopAllAudio } from "@/lib/audio";
 import { JlptSectionId } from "@/types/learning";
 
 type ExamPhase = "briefing" | "active" | "report";
+type ExamMode = "quick" | "full";
+
+function pickRandomPerSection(questions: typeof JLPT_N5_QUESTIONS, perSectionLimit: number) {
+  const result: typeof JLPT_N5_QUESTIONS = [];
+  for (const sec of JLPT_N5_SECTIONS) {
+    const pool = questions.filter((q) => q.section === sec.id);
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    result.push(...shuffled.slice(0, perSectionLimit));
+  }
+  return result;
+}
 
 function formatTimer(sec: number): string {
   const m = Math.floor(Math.max(0, sec) / 60);
@@ -21,6 +32,10 @@ function formatTimer(sec: number): string {
 export default function JlptN5ExamPage() {
   const { hydrated, recordJlptN5Result, recordMistakes, resolveMistake } = useApp();
   const [phase, setPhase] = useState<ExamPhase>("briefing");
+  const [examMode, setExamMode] = useState<ExamMode>("quick");
+  const [activeQuestions, setActiveQuestions] = useState<typeof JLPT_N5_QUESTIONS>(() =>
+    JLPT_N5_QUESTIONS.slice(0, 24)
+  );
   const [sectionIdx, setSectionIdx] = useState(0);
   const [questionIdx, setQuestionIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(JLPT_N5_SECTIONS[0].durationSeconds);
@@ -30,22 +45,23 @@ export default function JlptN5ExamPage() {
 
   const activeSection = JLPT_N5_SECTIONS[sectionIdx];
   const sectionQuestions = useMemo(
-    () => JLPT_N5_QUESTIONS.filter((q) => q.section === activeSection.id),
-    [activeSection.id]
+    () => activeQuestions.filter((q) => q.section === activeSection.id),
+    [activeQuestions, activeSection.id]
   );
   const currentQuestion = sectionQuestions[questionIdx];
 
   const finishExam = useCallback(
     (finalAnswers: Record<string, string>) => {
       stopAllAudio();
-      const totalCorrect = JLPT_N5_QUESTIONS.filter((q) => {
+      const totalCorrect = activeQuestions.filter((q) => {
         const chosen = finalAnswers[q.id];
         return q.options.some((o) => o.id === chosen && o.isCorrect);
       }).length;
-      const overallPct = Math.round((totalCorrect / JLPT_N5_QUESTIONS.length) * 100);
+      const overallPct = Math.round((totalCorrect / activeQuestions.length) * 100);
 
       const allSectionsAboveMin = JLPT_N5_SECTIONS.every((sec) => {
-        const qs = JLPT_N5_QUESTIONS.filter((q) => q.section === sec.id);
+        const qs = activeQuestions.filter((q) => q.section === sec.id);
+        if (qs.length === 0) return true;
         const right = qs.filter((q) => {
           const chosen = finalAnswers[q.id];
           return q.options.some((o) => o.id === chosen && o.isCorrect);
@@ -55,7 +71,7 @@ export default function JlptN5ExamPage() {
 
       const passed = overallPct >= 60 && allSectionsAboveMin;
       const wrongIds: string[] = [];
-      for (const q of JLPT_N5_QUESTIONS) {
+      for (const q of activeQuestions) {
         const chosen = finalAnswers[q.id];
         const isRight = q.options.some((o) => o.id === chosen && o.isCorrect);
         if (isRight) {
@@ -70,7 +86,7 @@ export default function JlptN5ExamPage() {
       recordJlptN5Result(overallPct, passed);
       setPhase("report");
     },
-    [recordJlptN5Result, recordMistakes, resolveMistake]
+    [activeQuestions, recordJlptN5Result, recordMistakes, resolveMistake]
   );
 
   const advanceSectionOrFinish = useCallback(
@@ -119,10 +135,20 @@ export default function JlptN5ExamPage() {
     );
   }
 
-  const startExam = () => {
+  const startExam = (chosenMode: ExamMode = examMode) => {
+    const selectedQuestions =
+      chosenMode === "full"
+        ? JLPT_N5_QUESTIONS
+        : pickRandomPerSection(JLPT_N5_QUESTIONS, 8); // 8 x 3 sessions = 24 randomized questions
+    setExamMode(chosenMode);
+    setActiveQuestions(selectedQuestions);
     setSectionIdx(0);
     setQuestionIdx(0);
-    setSecondsLeft(JLPT_N5_SECTIONS[0].durationSeconds);
+    setSecondsLeft(
+      chosenMode === "full"
+        ? JLPT_N5_SECTIONS[0].durationSeconds
+        : Math.round(JLPT_N5_SECTIONS[0].durationSeconds / 2)
+    );
     setAnswers({});
     setAudioPlayedMap({});
     setPhase("active");
@@ -144,13 +170,40 @@ export default function JlptN5ExamPage() {
               Simulasi Ujian JLPT N5
             </h1>
             <p className="text-[13px] text-[var(--text-muted)]">
-              3 Sesi Resmi · Total {JLPT_N5_QUESTIONS.length} Soal
+              3 Sesi Resmi · Bank {JLPT_N5_QUESTIONS.length} Soal
             </p>
           </div>
         </header>
 
         <main className="flex-1 px-5 py-5 flex flex-col justify-between">
           <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setExamMode("quick")}
+                className={`p-3 rounded-[12px] border text-left cursor-pointer ${
+                  examMode === "quick"
+                    ? "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]"
+                    : "bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-muted)]"
+                }`}
+              >
+                <div className="text-[13px] font-bold">Paket Acak (24 Soal)</div>
+                <div className="text-[11px] opacity-80 mt-0.5">Soal diacak tiap sesi</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setExamMode("full")}
+                className={`p-3 rounded-[12px] border text-left cursor-pointer ${
+                  examMode === "full"
+                    ? "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]"
+                    : "bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-muted)]"
+                }`}
+              >
+                <div className="text-[13px] font-bold">Simulasi Penuh (48 Soal)</div>
+                <div className="text-[11px] opacity-80 mt-0.5">Seluruh bank soal N5</div>
+              </button>
+            </div>
+
             <div className="space-y-2.5">
               {JLPT_N5_SECTIONS.map((sec) => (
                 <div
@@ -184,7 +237,9 @@ export default function JlptN5ExamPage() {
           </div>
 
           <div className="pt-6">
-            <ActionButton onClick={startExam}>Mulai Simulasi JLPT N5</ActionButton>
+            <ActionButton onClick={() => startExam(examMode)}>
+              Mulai Simulasi JLPT N5 ({examMode === "full" ? "48" : "24"} Soal)
+            </ActionButton>
           </div>
         </main>
       </MobileFrame>
@@ -193,17 +248,17 @@ export default function JlptN5ExamPage() {
 
   if (phase === "report") {
     const sectionReports = JLPT_N5_SECTIONS.map((sec) => {
-      const qs = JLPT_N5_QUESTIONS.filter((q) => q.section === sec.id);
+      const qs = activeQuestions.filter((q) => q.section === sec.id);
       const correct = qs.filter((q) => {
         const chosen = answers[q.id];
         return q.options.some((o) => o.id === chosen && o.isCorrect);
       }).length;
-      const pct = Math.round((correct / qs.length) * 100);
+      const pct = qs.length > 0 ? Math.round((correct / qs.length) * 100) : 100;
       return { ...sec, correct, total: qs.length, pct };
     });
 
     const totalCorrect = sectionReports.reduce((acc, s) => acc + s.correct, 0);
-    const overallPct = Math.round((totalCorrect / JLPT_N5_QUESTIONS.length) * 100);
+    const overallPct = Math.round((totalCorrect / activeQuestions.length) * 100);
     const passed = overallPct >= 60 && sectionReports.every((s) => s.pct >= 25);
 
     const weakest = [...sectionReports].sort((a, b) => a.pct - b.pct)[0];
@@ -245,7 +300,7 @@ export default function JlptN5ExamPage() {
               </h2>
               <p className="text-[15px] text-[var(--text-muted)] mt-1">
                 Skor Total: <strong className="text-[var(--text-primary)]">{overallPct}%</strong>{" "}
-                ({totalCorrect}/{JLPT_N5_QUESTIONS.length} benar)
+                ({totalCorrect}/{activeQuestions.length} benar)
               </p>
             </div>
 
@@ -293,7 +348,7 @@ export default function JlptN5ExamPage() {
           </div>
 
           <div className="pt-5 space-y-2.5">
-            <ActionButton onClick={startExam}>Ulangi Simulasi N5</ActionButton>
+            <ActionButton onClick={() => startExam(examMode)}>Ulangi Simulasi N5</ActionButton>
             <Link href="/n5" className="block">
               <ActionButton variant="ghost">Kembali ke Tier N5</ActionButton>
             </Link>
@@ -308,7 +363,7 @@ export default function JlptN5ExamPage() {
   const audioAlreadyPlayed = Boolean(audioPlayedMap[currentQuestion.id]);
   const totalQuestionsDone =
     JLPT_N5_SECTIONS.slice(0, sectionIdx).reduce(
-      (sum, s) => sum + JLPT_N5_QUESTIONS.filter((q) => q.section === s.id).length,
+      (sum, s) => sum + activeQuestions.filter((q) => q.section === s.id).length,
       0
     ) +
     questionIdx +
@@ -341,7 +396,7 @@ export default function JlptN5ExamPage() {
         stopAllAudio();
         setPhase("briefing");
       }}
-      progressPercent={(totalQuestionsDone / JLPT_N5_QUESTIONS.length) * 100}
+      progressPercent={(totalQuestionsDone / activeQuestions.length) * 100}
       counterLabel={`${formatTimer(secondsLeft)} · ${questionIdx + 1}/${sectionQuestions.length}`}
       centerStage={
         <div className="space-y-4">

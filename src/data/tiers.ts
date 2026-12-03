@@ -1,5 +1,6 @@
-import { GrammarN5Lesson, JlptQuestion, JlptSectionId, KanjiN5Item } from "@/types/learning";
+import { DokkaiPassage, GrammarN5Lesson, JlptQuestion, JlptSectionId, KanjiN5Item } from "@/types/learning";
 import {
+  DOKKAI_N4_DATA,
   GRAMMAR_N4_DATA,
   JLPT_N4_QUESTIONS,
   JLPT_N4_SECTIONS,
@@ -21,6 +22,7 @@ export interface TierConfig {
   basePath: string;
   kanji: KanjiN5Item[];
   grammar: GrammarN5Lesson[];
+  dokkai?: DokkaiPassage[];
   examSections: {
     id: JlptSectionId;
     title: string;
@@ -34,10 +36,11 @@ export const TIER_CONFIGS: Record<UpperTierId, TierConfig> = {
   n4: {
     id: "n4",
     title: "Tier JLPT N4 — Menengah Awal",
-    subtitle: "Kanji Aktivitas, Pola Kewajiban & Simulasi N4",
+    subtitle: "200 Kanji N4, 83 Bunpou, Dokkai & Simulasi 48 Soal",
     basePath: "/n4",
     kanji: KANJI_N4_DATA,
     grammar: GRAMMAR_N4_DATA,
+    dokkai: DOKKAI_N4_DATA,
     examSections: JLPT_N4_SECTIONS,
     examQuestions: JLPT_N4_QUESTIONS,
   },

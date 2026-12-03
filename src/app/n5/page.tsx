@@ -2,11 +2,12 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, BookText, CheckCircle2, GraduationCap, PenTool } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, BookText, CheckCircle2, GraduationCap, PenTool } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { MobileFrame } from "@/components/layout/MobileShell";
 import { KANJI_N5_DATA } from "@/data/kanji-n5";
 import { GRAMMAR_N5_DATA } from "@/data/grammar-n5";
+import { DOKKAI_N5_PASSAGES } from "@/data/n5/dokkai-n5";
 
 export default function TierN5Page() {
   const { state, hydrated } = useApp();
@@ -52,11 +53,11 @@ export default function TierN5Page() {
               </div>
               <div>
                 <div className="text-[15px] font-bold text-[var(--text-primary)]">
-                  1. Modul Kanji N5 (Radikal + Canvas)
+                  1. Modul Kanji N5 (Mode LEGO + Canvas)
                 </div>
                 <p className="text-[13px] text-[var(--text-muted)] mt-1 leading-relaxed">
-                  Pahami komponen radikal, mnemonic, kosakata majemuk, dan latihan tulis
-                  goresan ({progress.kanjiN5MasteredIds.length}/{KANJI_N5_DATA.length} Kanji).
+                  Pecah radikal, rakit blok LEGO, kosakata majemuk &amp; goresan KanjiVG (
+                  {progress.kanjiN5MasteredIds.length}/{KANJI_N5_DATA.length} Kanji).
                 </p>
               </div>
             </div>
@@ -75,7 +76,29 @@ export default function TierN5Page() {
                   2. Tata Bahasa (Bunpou N5)
                 </div>
                 <p className="text-[13px] text-[var(--text-muted)] mt-1 leading-relaxed">
-                  Partikel inti, bentuk sopan ます/ました/ません, dan bentuk-て ({progress.grammarN5CompletedIds.length}/{GRAMMAR_N5_DATA.length} pola).
+                  Partikel inti, konjugasi, Lab Konjugasi, &amp; Susun Kalimat ★ (
+                  {progress.grammarN5CompletedIds.length}/{GRAMMAR_N5_DATA.length} pola).
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[var(--accent)] shrink-0" />
+          </div>
+        </Link>
+
+        <Link href="/n5/dokkai" className="block">
+          <div className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] transition-colors flex items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                <BookOpen className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-[15px] font-bold text-[var(--text-primary)]">
+                  3. Bacaan Dokkai N5 (Tap-to-Peek)
+                </div>
+                <p className="text-[13px] text-[var(--text-muted)] mt-1 leading-relaxed">
+                  Baca teks pendek bertingkat, ketuk kata untuk arti instan &amp; simpan ke SRS (
+                  {(progress.dokkaiCompletedIds ?? []).filter((id) => id.startsWith("dok-n5-")).length}/
+                  {DOKKAI_N5_PASSAGES.length} bacaan).
                 </p>
               </div>
             </div>
@@ -101,7 +124,7 @@ export default function TierN5Page() {
               </div>
               <div>
                 <div className="text-[15px] font-bold text-[var(--text-primary)]">
-                  3. Simulasi Ujian JLPT N5
+                  4. Simulasi Ujian JLPT N5
                 </div>
                 <p className="text-[13px] text-[var(--text-muted)] mt-1 leading-relaxed">
                   Ujian bertimer 3 sesi: Mojigoi, Bunpou & Dokkai, serta Choukai dengan
