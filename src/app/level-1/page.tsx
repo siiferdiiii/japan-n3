@@ -4,10 +4,11 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, PenTool, Volume2 } from "lucide-react";
 import { KANA_DATA } from "@/data/kana";
+import { KANA_SOUND_MODULES } from "@/data/kana-sounds";
 import { useApp } from "@/components/providers/AppProvider";
 import { FocusShell, MobileFrame } from "@/components/layout/MobileShell";
 import { KanaCanvas } from "@/components/canvas/KanaCanvas";
-import { ActionButton } from "@/components/ui/Primitives";
+import { ActionButton, AudioControls } from "@/components/ui/Primitives";
 import { StrokePoint } from "@/types/learning";
 import { validateKanaStrokes, StrokeValidationResult } from "@/lib/stroke-validator";
 import { speakText } from "@/lib/audio";
@@ -15,19 +16,35 @@ import { speakText } from "@/lib/audio";
 type SessionMode =
   | { kind: "menu" }
   | { kind: "practice"; rowLabel: string }
+  | { kind: "sound"; moduleId: string }
   | { kind: "exam" };
 
-const EXAM_IDS = ["h-a", "h-ka", "h-sa", "k-a", "k-shi", "k-n"];
+const EXAM_IDS = [
+  "h-a",
+  "h-ki",
+  "h-sa",
+  "h-tsu",
+  "h-nu",
+  "k-a",
+  "k-shi",
+  "k-tsu",
+  "k-so",
+  "k-n",
+];
 
 export default function Level1Page() {
-  const { state, hydrated, markKanaMastered, passLevel1Exam } = useApp();
-  const [scriptTab, setScriptTab] = useState<"hiragana" | "katakana">("hiragana");
+  const { state, hydrated, markKanaMastered, markKanaSoundCompleted, passLevel1Exam } = useApp();
+  const [scriptTab, setScriptTab] = useState<"hiragana" | "katakana" | "sounds">("hiragana");
   const [mode, setMode] = useState<SessionMode>({ kind: "menu" });
   const [index, setIndex] = useState(0);
   const [strokes, setStrokes] = useState<StrokePoint[][]>([]);
   const [resetSignal, setResetSignal] = useState(0);
   const [checkResult, setCheckResult] = useState<StrokeValidationResult | null>(null);
   const [examScoreCount, setExamScoreCount] = useState(0);
+  const [soundStep, setSoundStep] = useState<"learn" | "quiz">("learn");
+  const [soundQuizIdx, setSoundQuizIdx] = useState(0);
+  const [soundSelectedOpt, setSoundSelectedOpt] = useState<string | null>(null);
+  const [soundSubmitted, setSoundSubmitted] = useState(false);
   const [finishedSummary, setFinishedSummary] = useState<{
     isExam: boolean;
     scorePercent: number;
@@ -84,6 +101,15 @@ export default function Level1Page() {
     setResetSignal((s) => s + 1);
   };
 
+  const startSoundModule = (moduleId: string) => {
+    setMode({ kind: "sound", moduleId });
+    setSoundStep("learn");
+    setSoundQuizIdx(0);
+    setSoundSelectedOpt(null);
+    setSoundSubmitted(false);
+    setFinishedSummary(null);
+  };
+
   const resetToMenu = () => {
     setMode({ kind: "menu" });
     setFinishedSummary(null);
@@ -93,6 +119,7 @@ export default function Level1Page() {
   if (mode.kind === "menu") {
     const masteredSet = new Set(state.progress.kanaMasteredIds);
     const masteredCount = KANA_DATA.filter((k) => masteredSet.has(k.id)).length;
+    const soundsCompletedSet = new Set(state.progress.kanaSoundsCompletedIds ?? []);
     const readyForExam = masteredCount >= 5;
 
     return (
@@ -110,18 +137,31 @@ export default function Level1Page() {
               Level 1 — Gerbang Kana
             </h1>
             <p className="text-[13px] text-[var(--text-muted)]">
-              {masteredCount}/{KANA_DATA.length} huruf dikuasai
+              {masteredCount}/{KANA_DATA.length} huruf · {soundsCompletedSet.size}/{KANA_SOUND_MODULES.length} bunyi turunan
             </p>
           </div>
         </header>
 
         <main className="flex-1 px-5 py-5 space-y-5">
-          {/* Script Tabs: Hiragana (46) | Katakana (46) */}
-          <div className="grid grid-cols-2 gap-2">
+          {/* Script Tabs: Hiragana (46) | Katakana (46) | Bunyi Turunan (5) */}
+          <div className="grid grid-cols-3 gap-2">
             {(
               [
-                { id: "hiragana", label: "Hiragana (46)", count: KANA_DATA.filter((k) => k.script === "hiragana" && masteredSet.has(k.id)).length },
-                { id: "katakana", label: "Katakana (46)", count: KANA_DATA.filter((k) => k.script === "katakana" && masteredSet.has(k.id)).length },
+                {
+                  id: "hiragana",
+                  label: "Hiragana",
+                  sub: `${KANA_DATA.filter((k) => k.script === "hiragana" && masteredSet.has(k.id)).length}/46`,
+                },
+                {
+                  id: "katakana",
+                  label: "Katakana",
+                  sub: `${KANA_DATA.filter((k) => k.script === "katakana" && masteredSet.has(k.id)).length}/46`,
+                },
+                {
+                  id: "sounds",
+                  label: "Bunyi Turunan",
+                  sub: `${soundsCompletedSet.size}/${KANA_SOUND_MODULES.length}`,
+                },
               ] as const
             ).map((tab) => {
               const active = scriptTab === tab.id;
@@ -130,56 +170,92 @@ export default function Level1Page() {
                   key={tab.id}
                   type="button"
                   onClick={() => setScriptTab(tab.id)}
-                  className={`min-h-[46px] px-3 rounded-[12px] border text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  className={`min-h-[50px] px-2 py-1.5 rounded-[12px] border text-center flex flex-col items-center justify-center cursor-pointer transition-colors ${
                     active
                       ? "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]"
                       : "bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-muted)]"
                   }`}
                 >
-                  <span>{tab.label}</span>
-                  <span className="text-[11px] opacity-75">({tab.count}/46)</span>
+                  <span className="text-[12px] font-semibold leading-tight">{tab.label}</span>
+                  <span className="text-[11px] opacity-75 mt-0.5">{tab.sub}</span>
                 </button>
               );
             })}
           </div>
 
-          <section>
-            <h2 className="text-[14px] font-semibold text-[var(--text-muted)] mb-3">
-              Misi Belajar & Menjiplak Goresan
-            </h2>
-            <div className="space-y-3">
-              {rowGroups.map(([rowLabel, items]) => {
-                const doneInRow = items.filter((i) => masteredSet.has(i.id)).length;
-                const allDone = doneInRow === items.length;
-                return (
-                  <button
-                    key={rowLabel}
-                    type="button"
-                    onClick={() => startPractice(rowLabel)}
-                    className="w-full p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
-                  >
-                    <div>
-                      <div className="text-[15px] font-bold text-[var(--text-primary)]">
-                        {rowLabel}
-                      </div>
-                      <div className="font-jp text-[16px] text-[var(--text-muted)] mt-1 tracking-widest">
-                        {items.map((i) => i.char).join(" ")}
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      {allDone ? (
-                        <CheckCircle2 className="w-5 h-5 text-[var(--success)] ml-auto" />
-                      ) : (
-                        <span className="text-[13px] font-semibold text-[var(--accent)]">
-                          {doneInRow}/{items.length}
+          {scriptTab === "sounds" ? (
+            <section>
+              <h2 className="text-[14px] font-semibold text-[var(--text-muted)] mb-3">
+                Dakuten (゛), Handakuten (゜), Youon, Sokuon (っ) &amp; Chouon
+              </h2>
+              <div className="space-y-3">
+                {KANA_SOUND_MODULES.map((mod) => {
+                  const done = soundsCompletedSet.has(mod.id);
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      onClick={() => startSoundModule(mod.id)}
+                      className="w-full p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    >
+                      <div>
+                        <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)] mb-1">
+                          {mod.badge}
                         </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                        <div className="text-[15px] font-bold text-[var(--text-primary)]">
+                          {mod.title}
+                        </div>
+                        <p className="text-[12px] text-[var(--text-muted)] mt-1">
+                          {mod.pairs.length} pola bunyi · {mod.quizzes.length} soal latihan
+                        </p>
+                      </div>
+                      {done ? (
+                        <CheckCircle2 className="w-5 h-5 text-[var(--success)] shrink-0" />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : (
+            <section>
+              <h2 className="text-[14px] font-semibold text-[var(--text-muted)] mb-3">
+                Misi Belajar &amp; Menjiplak Goresan
+              </h2>
+              <div className="space-y-3">
+                {rowGroups.map(([rowLabel, items]) => {
+                  const doneInRow = items.filter((i) => masteredSet.has(i.id)).length;
+                  const allDone = doneInRow === items.length;
+                  return (
+                    <button
+                      key={rowLabel}
+                      type="button"
+                      onClick={() => startPractice(rowLabel)}
+                      className="w-full p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    >
+                      <div>
+                        <div className="text-[15px] font-bold text-[var(--text-primary)]">
+                          {rowLabel}
+                        </div>
+                        <div className="font-jp text-[16px] text-[var(--text-muted)] mt-1 tracking-widest">
+                          {items.map((i) => i.char).join(" ")}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        {allDone ? (
+                          <CheckCircle2 className="w-5 h-5 text-[var(--success)] ml-auto" />
+                        ) : (
+                          <span className="text-[13px] font-semibold text-[var(--accent)]">
+                            {doneInRow}/{items.length}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           <section className="p-4 rounded-[16px] bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
             <div className="flex items-center gap-2 text-[15px] font-bold text-[var(--text-primary)]">
@@ -256,6 +332,208 @@ export default function Level1Page() {
           </div>
         </div>
       </MobileFrame>
+    );
+  }
+
+  if (mode.kind === "sound" && !finishedSummary) {
+    const soundMod =
+      KANA_SOUND_MODULES.find((m) => m.id === mode.moduleId) ?? KANA_SOUND_MODULES[0];
+    const totalSteps = 1 + soundMod.quizzes.length;
+    const currentStep = soundStep === "learn" ? 1 : 2 + soundQuizIdx;
+    const quiz = soundMod.quizzes[soundQuizIdx] ?? soundMod.quizzes[0];
+    const selectedOptObj = quiz.options.find((o) => o.id === soundSelectedOpt);
+    const isLastQuiz = soundQuizIdx + 1 >= soundMod.quizzes.length;
+
+    return (
+      <FocusShell
+        onCloseClick={resetToMenu}
+        progressPercent={(currentStep / totalSteps) * 100}
+        counterLabel={`${currentStep}/${totalSteps}`}
+        centerStage={
+          soundStep === "learn" ? (
+            <div className="space-y-4">
+              <div className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2.5">
+                <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)]">
+                  {soundMod.badge}
+                </span>
+                <h2 className="text-[17px] font-bold text-[var(--text-primary)]">
+                  {soundMod.title}
+                </h2>
+                <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+                  {soundMod.summaryId}
+                </p>
+                <div className="p-3 rounded-[10px] bg-[var(--bg-surface)] text-[12px] font-medium text-[var(--text-primary)] leading-relaxed">
+                  {soundMod.ruleTip}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {soundMod.pairs.map((pair, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() =>
+                      speakText(pair.derived.split(" ")[0].replace(/・/g, "、"), {
+                        lang: "ja-JP",
+                        rate: 0.9,
+                      })
+                    }
+                    className="w-full p-3.5 rounded-[14px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                  >
+                    <div>
+                      {pair.base ? (
+                        <div className="font-jp text-[12px] text-[var(--text-muted)]">
+                          {pair.base} →
+                        </div>
+                      ) : null}
+                      <div className="font-jp text-[17px] font-bold text-[var(--text-primary)]">
+                        {pair.derived}
+                      </div>
+                      <div className="text-[12px] text-[var(--accent)] font-medium mt-0.5">
+                        {pair.romaji}
+                      </div>
+                      {pair.note ? (
+                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                          {pair.note}
+                        </div>
+                      ) : null}
+                    </div>
+                    <Volume2 className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center space-y-3">
+                <span className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  {quiz.mode === "listen" ? "Latihan Dengar" : "Latihan Baca"}
+                </span>
+
+                {quiz.promptJp ? (
+                  <div className="font-jp text-[30px] font-bold text-[var(--text-primary)]">
+                    {quiz.promptJp}
+                  </div>
+                ) : null}
+
+                <div className="flex justify-center">
+                  {quiz.mode === "listen" ? (
+                    <button
+                      type="button"
+                      onClick={() => speakText(quiz.audioText, { lang: "ja-JP", rate: 0.9 })}
+                      className="min-h-[48px] px-5 rounded-[12px] bg-[var(--accent)] text-white text-[14px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      <span>Putar Audio Soal</span>
+                    </button>
+                  ) : (
+                    <AudioControls japaneseText={quiz.audioText} compact />
+                  )}
+                </div>
+
+                <p className="text-[14px] text-[var(--text-muted)] leading-relaxed">
+                  {quiz.promptId}
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                {quiz.options.map((opt) => {
+                  const isSelected = soundSelectedOpt === opt.id;
+                  let style =
+                    "bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)]";
+                  if (soundSubmitted) {
+                    if (opt.isCorrect) {
+                      style = "bg-[var(--success-bg)] border-[var(--success)] text-[var(--success)]";
+                    } else if (isSelected) {
+                      style = "bg-[var(--error-bg)] border-[var(--error)] text-[var(--error)]";
+                    }
+                  } else if (isSelected) {
+                    style = "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]";
+                  }
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={soundSubmitted}
+                      onClick={() => setSoundSelectedOpt(opt.id)}
+                      className={`w-full min-h-[50px] px-4 py-3 rounded-[12px] border text-left font-jp text-[15px] font-semibold cursor-pointer transition-colors ${style}`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )
+        }
+        thumbZone={
+          soundStep === "learn" ? (
+            <ActionButton onClick={() => setSoundStep("quiz")}>
+              Uji Pemahaman Bunyi ({soundMod.quizzes.length} Soal)
+            </ActionButton>
+          ) : (
+            <div className="space-y-3">
+              {soundSubmitted && selectedOptObj ? (
+                <div
+                  className={`p-3 rounded-[12px] text-[13px] font-medium ${
+                    selectedOptObj.isCorrect
+                      ? "bg-[var(--success-bg)] text-[var(--success)]"
+                      : "bg-[var(--error-bg)] text-[var(--error)]"
+                  }`}
+                >
+                  {selectedOptObj.explanation}
+                </div>
+              ) : null}
+
+              {!soundSubmitted ? (
+                <ActionButton
+                  disabled={!soundSelectedOpt}
+                  onClick={() => {
+                    setSoundSubmitted(true);
+                    if (selectedOptObj?.isCorrect) {
+                      speakText(quiz.audioText, { lang: "ja-JP", rate: 0.95 });
+                    }
+                  }}
+                >
+                  Cek Jawaban
+                </ActionButton>
+              ) : selectedOptObj?.isCorrect ? (
+                isLastQuiz ? (
+                  <ActionButton
+                    variant="success"
+                    onClick={() => {
+                      markKanaSoundCompleted(soundMod.id);
+                      setFinishedSummary({ isExam: false, scorePercent: 100, passed: true });
+                    }}
+                  >
+                    Selesai Modul Ini
+                  </ActionButton>
+                ) : (
+                  <ActionButton
+                    onClick={() => {
+                      setSoundQuizIdx((q) => q + 1);
+                      setSoundSelectedOpt(null);
+                      setSoundSubmitted(false);
+                    }}
+                  >
+                    Soal Berikutnya ({soundQuizIdx + 2}/{soundMod.quizzes.length})
+                  </ActionButton>
+                )
+              ) : (
+                <ActionButton
+                  variant="secondary"
+                  onClick={() => {
+                    setSoundSelectedOpt(null);
+                    setSoundSubmitted(false);
+                  }}
+                >
+                  Coba Pilih Lagi
+                </ActionButton>
+              )}
+            </div>
+          )
+        }
+      />
     );
   }
 

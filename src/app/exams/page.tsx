@@ -33,12 +33,23 @@ export default function ExamsPage() {
 
         <ExamCard
           title="Bank Tugas Latihan (Dasar → N3)"
-          subtitle="4 paket tugas interaktif (32 soal) lengkap dengan audio dan pembahasan langsung."
+          subtitle="4 paket tugas interaktif (32 soal) + Review Soal Salah (Mistake Bank)."
           href="/practice"
           unlocked={true}
           passed={false}
           bestScore={0}
         />
+
+        {(progress.mistakeQuestionIds?.length ?? 0) > 0 ? (
+          <ExamCard
+            title={`Mistake Bank (${progress.mistakeQuestionIds.length} Soal Salah)`}
+            subtitle="Ulangi khusus soal yang sempat keliru dari latihan maupun simulasi JLPT."
+            href="/practice"
+            unlocked={true}
+            passed={false}
+            bestScore={0}
+          />
+        ) : null}
       </section>
 
       <section className="mt-6 space-y-3">

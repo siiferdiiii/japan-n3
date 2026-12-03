@@ -8,9 +8,10 @@ export const KANJI_N4_DATA: KanjiN5Item[] = [
     onyomi: "カイ",
     kunyomi: "あ(う)",
     group: "Aktivitas & Kota",
+    compositionType: "kaii",
     radicals: [
-      { symbol: "人", nameId: "Atap / Orang berkumpul" },
-      { symbol: "云", nameId: "Berbicara / awan" },
+      { symbol: "人", nameId: "Atap / Orang berkumpul", role: "semantic" },
+      { symbol: "云", nameId: "Berbicara / awan", role: "semantic" },
     ],
     mnemonic: "Orang-orang berkumpul di bawah satu atap untuk bertemu dan berbincang.",
     examples: [
@@ -33,9 +34,11 @@ export const KANJI_N4_DATA: KanjiN5Item[] = [
     onyomi: "シャ",
     kunyomi: "やしろ",
     group: "Aktivitas & Kota",
+    compositionType: "keisei",
+    phoneticBase: { symbol: "土", reading: "シャ" },
     radicals: [
-      { symbol: "示", nameId: "Altar / spiritual" },
-      { symbol: "土", nameId: "Tanah" },
+      { symbol: "示", nameId: "Altar / spiritual", role: "semantic" },
+      { symbol: "土", nameId: "Tanah (bunyi kuno)", role: "phonetic" },
     ],
     mnemonic: "Altar di atas tanah (土) yang menjadi pusat komunitas/perusahaan.",
     examples: [
@@ -59,9 +62,11 @@ export const KANJI_N4_DATA: KanjiN5Item[] = [
     onyomi: "テン",
     kunyomi: "みせ",
     group: "Aktivitas & Kota",
+    compositionType: "keisei",
+    phoneticBase: { symbol: "占", reading: "テン" },
     radicals: [
-      { symbol: "广", nameId: "Atap bangunan" },
-      { symbol: "占", nameId: "Meja kasir / ramalan" },
+      { symbol: "广", nameId: "Atap bangunan", role: "semantic" },
+      { symbol: "占", nameId: "Meja / bunyi テン", role: "phonetic" },
     ],
     mnemonic: "Bangunan beratap (广) dengan meja penjaga di dalamnya adalah toko.",
     examples: [
@@ -86,9 +91,10 @@ export const KANJI_N4_DATA: KanjiN5Item[] = [
     onyomi: "リョ",
     kunyomi: "たび",
     group: "Aktivitas & Kota",
+    compositionType: "kaii",
     radicals: [
-      { symbol: "方", nameId: "Arah" },
-      { symbol: "氏", nameId: "Klan / bendera" },
+      { symbol: "方", nameId: "Arah", role: "semantic" },
+      { symbol: "氏", nameId: "Klan / bendera", role: "semantic" },
     ],
     mnemonic: "Orang berjalan mengikuti arah (方) bendera rombongan wisata.",
     examples: [
@@ -118,6 +124,11 @@ export const GRAMMAR_N4_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Digunakan saat ingin mencoba suatu pengalaman atau menguji sesuatu untuk melihat hasilnya ('coba ...').",
     formula: "[Kata Kerja Bentuk-て] + みます / みる",
+    contextHook: "Dipakai saat ingin mencoba makanan baru, mencoba pakaian di toko, atau mengetes suatu cara.",
+    compareNote: {
+      otherPattern: "〜てみる vs みる",
+      differenceId: "みる sendiri berarti 'melihat', tetapi setelah bentuk-て (〜てみる) artinya berubah menjadi 'mencoba melakukan ...'.",
+    },
     examples: [
       {
         segments: [
@@ -198,6 +209,13 @@ export const GRAMMAR_N4_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun kalimat 'Saya ingin mencoba berbicara bahasa Jepang':",
+      indonesianHint: "Saya ingin mencoba berbicara bahasa Jepang.",
+      tokens: ["にほんごを", "はなして", "みたい", "です"],
+      starIndex: 1,
+      explanation: "はなす → bentuk-て (はなして) + みる → bentuk ingin (みたい) + です.",
+    },
   },
   {
     id: "n4-nakereba",
@@ -206,6 +224,11 @@ export const GRAMMAR_N4_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Menyatakan keharusan melakukan sesuatu. Dibentuk dari kata kerja bentuk-ない, ganti い menjadi ければならない (sopan: なりません).",
     formula: "[Kata Kerja Bentuk-ない tanpa い] + ければなりません",
+    contextHook: "Dipakai saat menjelaskan kewajiban kerja, tugas sekolah, atau aturan yang harus dipatuhi.",
+    compareNote: {
+      otherPattern: "〜なくてもいいです",
+      differenceId: "なければならない = HARUS dilakukan; なくてもいい = TIDAK HARUS (boleh tidak) dilakukan.",
+    },
     examples: [
       {
         segments: [
@@ -288,6 +311,13 @@ export const GRAMMAR_N4_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun kalimat 'Besok pagi saya harus pergi ke rumah sakit':",
+      indonesianHint: "Besok pagi harus pergi ke rumah sakit.",
+      tokens: ["あしたのあさ", "びょういんへ", "いかなければ", "なりません"],
+      starIndex: 2,
+      explanation: "いかない (hilang い) + ければ + なりません = harus pergi.",
+    },
   },
   {
     id: "n4-kotogadekiru",
@@ -296,6 +326,11 @@ export const GRAMMAR_N4_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Menyatakan kemampuan atau izin melakukan sesuatu dengan menempelkan ことができます setelah kata kerja bentuk kamus.",
     formula: "[Kata Kerja Bentuk Kamus] + ことができます",
+    contextHook: "Dipakai saat wawancara kerja atau bercerita tentang keahlian (bisa menyetir, bisa baca kanji) dan izin.",
+    compareNote: {
+      otherPattern: "Bentuk Potensial (可能形)",
+      differenceId: "〜ことができます lebih formal/tulisan; bentuk potensial (話せる, 読める) lebih singkat dan sering dipakai di percakapan.",
+    },
     examples: [
       {
         segments: [
@@ -374,6 +409,13 @@ export const GRAMMAR_N4_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun kalimat kemampuan berikut:",
+      indonesianHint: "Adik saya bisa memasak masakan Jepang.",
+      tokens: ["おとうとは", "にほんりょうりを", "つくることが", "できます"],
+      starIndex: 2,
+      explanation: "Bentuk kamus つくる + ことができます di akhir kalimat.",
+    },
   },
 ];
 

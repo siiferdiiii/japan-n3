@@ -4,14 +4,17 @@ import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { CheckCircle2, Circle, Layers, RotateCw, Search, Trash2, Volume2, X } from "lucide-react";
 import { VOCAB_CARDS } from "@/data/vocab";
+import { GRAMMAR_N5_DATA } from "@/data/grammar-n5";
+import { GRAMMAR_N4_DATA } from "@/data/tier-n4";
+import { GRAMMAR_N3_DATA } from "@/data/tier-n3";
 import { useApp } from "@/components/providers/AppProvider";
 import { ExploreShell, FocusShell, MobileFrame } from "@/components/layout/MobileShell";
 import { ActionButton, AudioControls } from "@/components/ui/Primitives";
-import { formatIntervalLabel, SrsRating } from "@/lib/storage";
+import { formatIntervalLabel, getCardRetrievability, SrsRating } from "@/lib/storage";
 import { speakText } from "@/lib/audio";
 import { VocabCard, VocabCategory } from "@/types/learning";
 
-type DeckFilter = "all" | "dasar" | "n5" | "n4" | "n3" | "memorized" | "video";
+type DeckFilter = "all" | "dasar" | "n5" | "n4" | "n3" | "grammar" | "memorized" | "video";
 type CategoryFilter = "all" | VocabCategory;
 
 const LEVEL_LABELS: Record<string, string> = {
@@ -19,8 +22,76 @@ const LEVEL_LABELS: Record<string, string> = {
   n5: "N5",
   n4: "N4",
   n3: "N3",
+  grammar: "Tata Bahasa",
   video: "Video",
 };
+
+interface GrammarSrsItem {
+  id: string;
+  tierLabel: "N5" | "N4" | "N3";
+  pattern: string;
+  titleId: string;
+  summaryId: string;
+  formula: string;
+  exampleJp: string;
+  exampleRomaji: string;
+  exampleId: string;
+}
+
+const GRAMMAR_SRS_ITEMS: GrammarSrsItem[] = [
+  ...GRAMMAR_N5_DATA.map((g) => ({
+    id: g.id,
+    tierLabel: "N5" as const,
+    pattern: g.pattern,
+    titleId: g.titleId,
+    summaryId: g.summaryId,
+    formula: g.formula,
+    exampleJp: g.examples[0]?.plainJp ?? "",
+    exampleRomaji: g.examples[0]?.romaji ?? "",
+    exampleId: g.examples[0]?.indonesian ?? "",
+  })),
+  ...GRAMMAR_N4_DATA.map((g) => ({
+    id: g.id,
+    tierLabel: "N4" as const,
+    pattern: g.pattern,
+    titleId: g.titleId,
+    summaryId: g.summaryId,
+    formula: g.formula,
+    exampleJp: g.examples[0]?.plainJp ?? "",
+    exampleRomaji: g.examples[0]?.romaji ?? "",
+    exampleId: g.examples[0]?.indonesian ?? "",
+  })),
+  ...GRAMMAR_N3_DATA.map((g) => ({
+    id: g.id,
+    tierLabel: "N3" as const,
+    pattern: g.pattern,
+    titleId: g.titleId,
+    summaryId: g.summaryId,
+    formula: g.formula,
+    exampleJp: g.examples[0]?.plainJp ?? "",
+    exampleRomaji: g.examples[0]?.romaji ?? "",
+    exampleId: g.examples[0]?.indonesian ?? "",
+  })),
+];
+
+function renderHighlightedSentence(sentence: string, targets: string[]): React.ReactNode {
+  const cleanTargets = targets.map((t) => t.trim()).filter((t) => t.length > 0);
+  for (const t of cleanTargets) {
+    const idx = sentence.indexOf(t);
+    if (idx !== -1) {
+      return (
+        <>
+          {sentence.slice(0, idx)}
+          <span className="px-1.5 py-0.5 rounded-[6px] bg-[var(--accent-soft)] text-[var(--accent)] font-bold">
+            {t}
+          </span>
+          {sentence.slice(idx + t.length)}
+        </>
+      );
+    }
+  }
+  return sentence;
+}
 
 const TOPIC_CATEGORIES: VocabCategory[] = [
   "Waktu & Angka",
@@ -45,8 +116,12 @@ export default function FlashcardsPage() {
   const [categoryTab, setCategoryTab] = useState<CategoryFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [visibleLimit, setVisibleLimit] = useState(40);
+  const [sessionCap, setSessionCap] = useState<10 | 15 | 25>(15);
+  const [contextMode, setContextMode] = useState(true);
   const [inReviewSession, setInReviewSession] = useState(false);
+  const [sessionKind, setSessionKind] = useState<"vocab" | "grammar">("vocab");
   const [sessionCards, setSessionCards] = useState<VocabCard[]>(VOCAB_CARDS);
+  const [sessionGrammarCards, setSessionGrammarCards] = useState<GrammarSrsItem[]>([]);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [sessionDone, setSessionDone] = useState(false);
@@ -96,13 +171,43 @@ export default function FlashcardsPage() {
     });
   }, [filterTab, categoryTab, searchQuery, allCards, memorizedSet]);
 
+  const filteredGrammar = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return GRAMMAR_SRS_ITEMS.filter((g) => {
+      if (!q) return true;
+      return `${g.pattern} ${g.titleId} ${g.exampleJp} ${g.exampleId}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [searchQuery]);
+
+  const dueGrammarCards = useMemo(() => {
+    if (nowTs === 0) return filteredGrammar;
+    return filteredGrammar.filter((g) => {
+      const rec = state.srs[g.id];
+      if (!rec) return true;
+      return new Date(rec.dueAt).getTime() <= nowTs;
+    });
+  }, [filteredGrammar, state.srs, nowTs]);
+
   const dueCardsInFilter = useMemo(() => {
     if (filterTab === "memorized") return filteredCards;
     if (nowTs === 0) return filteredCards;
-    return filteredCards.filter((card) => {
+    const due = filteredCards.filter((card) => {
       const rec = state.srs[card.id];
       if (!rec) return true;
       return new Date(rec.dueAt).getTime() <= nowTs;
+    });
+    // Sort: previously reviewed due cards (lowest retrievability first) before brand new cards
+    return [...due].sort((a, b) => {
+      const ra = state.srs[a.id];
+      const rb = state.srs[b.id];
+      if (ra && !rb) return -1;
+      if (!ra && rb) return 1;
+      if (ra && rb) {
+        return getCardRetrievability(ra, nowTs) - getCardRetrievability(rb, nowTs);
+      }
+      return 0;
     });
   }, [filterTab, filteredCards, state.srs, nowTs]);
 
@@ -124,7 +229,19 @@ export default function FlashcardsPage() {
   const startSession = (cardsToUse: VocabCard[]) => {
     if (cardsToUse.length === 0) return;
     setNowTs(Date.now());
-    setSessionCards(cardsToUse.slice(0, 20));
+    setSessionKind("vocab");
+    setSessionCards(cardsToUse.slice(0, sessionCap));
+    setIndex(0);
+    setFlipped(false);
+    setSessionDone(false);
+    setInReviewSession(true);
+  };
+
+  const startGrammarSession = (itemsToUse: GrammarSrsItem[]) => {
+    if (itemsToUse.length === 0) return;
+    setNowTs(Date.now());
+    setSessionKind("grammar");
+    setSessionGrammarCards(itemsToUse.slice(0, sessionCap));
     setIndex(0);
     setFlipped(false);
     setSessionDone(false);
@@ -144,7 +261,7 @@ export default function FlashcardsPage() {
                 Sesi Flashcard Selesai!
               </h2>
               <p className="text-[15px] text-[var(--text-muted)] mt-2 leading-relaxed">
-                Jadwal pengulangan SRS dan label kosakata dihafal telah diperbarui.
+                Jadwal pengulangan FSRS telah dihitung ulang secara adaptif sesuai tingkat ingatanmu.
               </p>
             </div>
             <ActionButton
@@ -160,14 +277,182 @@ export default function FlashcardsPage() {
       );
     }
 
+    if (sessionKind === "grammar") {
+      const gCard = sessionGrammarCards[index];
+      const existingRecord = state.srs[gCard.id];
+      const handleRateGrammar = (rating: SrsRating) => {
+        reviewCard(gCard.id, rating, "grammar");
+        if (index + 1 < sessionGrammarCards.length) {
+          setIndex(index + 1);
+          setFlipped(false);
+        } else {
+          setSessionDone(true);
+        }
+      };
+
+      return (
+        <FocusShell
+          onCloseClick={() => setInReviewSession(false)}
+          progressPercent={((index + (flipped ? 0.5 : 0)) / sessionGrammarCards.length) * 100}
+          counterLabel={`${index + 1}/${sessionGrammarCards.length}`}
+          centerStage={
+            <div style={{ perspective: "1200px" }} className="w-full">
+              <motion.div
+                key={gCard.id}
+                initial={false}
+                animate={{ rotateY: flipped ? 180 : 0 }}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                style={{ transformStyle: "preserve-3d" }}
+                onClick={() => setFlipped((prev) => !prev)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setFlipped((prev) => !prev);
+                  }
+                }}
+                className="grid w-full cursor-pointer select-none"
+              >
+                <div
+                  style={{ backfaceVisibility: "hidden" }}
+                  className="col-start-1 row-start-1 w-full min-h-[340px] p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex flex-col justify-between text-center"
+                >
+                  <div className="w-full flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-1 rounded-[8px] bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--text-muted)]">
+                      Bunpou {gCard.tierLabel}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                      Sisi Depan
+                    </span>
+                  </div>
+
+                  <div className="my-auto py-6 space-y-4">
+                    <div className="font-jp text-[30px] font-bold text-[var(--accent)]">
+                      {gCard.pattern}
+                    </div>
+                    {gCard.exampleJp ? (
+                      <div className="p-3.5 rounded-[12px] bg-[var(--bg-surface)] font-jp text-[16px] text-[var(--text-primary)] leading-relaxed">
+                        {gCard.exampleJp}
+                      </div>
+                    ) : null}
+                    {gCard.exampleJp ? (
+                      <div className="flex justify-center" onClick={(e) => e.stopPropagation()}>
+                        <AudioControls japaneseText={gCard.exampleJp} compact />
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="inline-flex items-center justify-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)]">
+                    <RotateCw className="w-3.5 h-3.5" />
+                    <span>Ketuk kartu untuk melihat arti &amp; rumus</span>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    backfaceVisibility: "hidden",
+                    transform: "rotateY(180deg)",
+                  }}
+                  className="col-start-1 row-start-1 w-full min-h-[340px] p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--accent)]/40 flex flex-col justify-between text-center"
+                >
+                  <div className="w-full flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-1 rounded-[8px] bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--text-muted)]">
+                      Bunpou {gCard.tierLabel}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[var(--accent)]">
+                      FSRS Aktif
+                    </span>
+                  </div>
+
+                  <div className="my-auto py-3 space-y-2.5 text-left">
+                    <div className="font-jp text-[22px] font-bold text-[var(--accent)] text-center">
+                      {gCard.pattern}
+                    </div>
+                    <div className="text-[17px] font-bold text-[var(--text-primary)] text-center">
+                      {gCard.titleId}
+                    </div>
+                    <div className="p-2.5 rounded-[10px] bg-[var(--bg-surface)] text-[12px] font-semibold text-[var(--text-primary)]">
+                      Rumus: {gCard.formula}
+                    </div>
+                    <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+                      {gCard.summaryId}
+                    </p>
+                    {gCard.exampleId ? (
+                      <div className="pt-2 border-t border-[var(--border-subtle)] text-[13px]">
+                        <p className="font-jp text-[var(--text-primary)]">{gCard.exampleJp}</p>
+                        <p className="text-[var(--text-muted)] mt-0.5">{gCard.exampleId}</p>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                    <RotateCw className="w-3 h-3" />
+                    <span>Ketuk kartu untuk putar ke sisi depan</span>
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+          }
+          thumbZone={
+            !flipped ? (
+              <ActionButton onClick={() => setFlipped(true)}>
+                Balik Kartu &amp; Lihat Rumus
+              </ActionButton>
+            ) : (
+              <div className="grid grid-cols-4 gap-2">
+                {(
+                  [
+                    {
+                      id: "again",
+                      label: "Lupa",
+                      tone: "text-[var(--error)] border-[var(--error)]/40 bg-[var(--error-bg)]",
+                    },
+                    {
+                      id: "hard",
+                      label: "Sulit",
+                      tone: "text-[var(--warning)] border-[var(--warning)]/40 bg-[var(--warning-bg)]",
+                    },
+                    {
+                      id: "good",
+                      label: "Ingat",
+                      tone: "text-[var(--accent)] border-[var(--accent)]/40 bg-[var(--accent-soft)]",
+                    },
+                    {
+                      id: "easy",
+                      label: "Mudah",
+                      tone: "text-[var(--success)] border-[var(--success)]/40 bg-[var(--success-bg)]",
+                    },
+                  ] as const
+                ).map((btn) => (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    onClick={() => handleRateGrammar(btn.id)}
+                    className={`min-h-[54px] px-1 py-2 rounded-[12px] border flex flex-col items-center justify-center cursor-pointer transition-opacity active:opacity-80 ${btn.tone}`}
+                  >
+                    <span className="text-[13px] font-bold">{btn.label}</span>
+                    <span className="text-[11px] opacity-80 mt-0.5">
+                      {formatIntervalLabel(existingRecord, btn.id)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )
+          }
+        />
+      );
+    }
+
     const card = sessionCards[index];
     const existingRecord = state.srs[card.id];
     const isMemorized = memorizedSet.has(card.id);
     const frontKanaText = card.reading.trim() || card.japanese;
     const hasSeparateKanji = card.japanese.trim() !== frontKanaText;
+    const showSentenceFront = contextMode && card.exampleJp.trim().length > 0;
 
     const handleRate = (rating: SrsRating) => {
-      reviewCard(card.id, rating);
+      reviewCard(card.id, rating, "vocab");
       if (index + 1 < sessionCards.length) {
         setIndex(index + 1);
         setFlipped(false);
@@ -220,16 +505,36 @@ export default function FlashcardsPage() {
                   </span>
                 </div>
 
-                <div className="my-auto py-8">
-                  <div
-                    className={`font-jp font-bold text-[var(--text-primary)] ${
-                      frontKanaText.length > 8
-                        ? "text-[26px] leading-relaxed"
-                        : "text-[52px] leading-tight"
-                    }`}
-                  >
-                    {frontKanaText}
-                  </div>
+                <div className="my-auto py-6 space-y-4">
+                  {showSentenceFront ? (
+                    <>
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--accent)]">
+                        Mode Kalimat (Konteks)
+                      </div>
+                      <div className="font-jp text-[22px] font-medium leading-[1.7] text-[var(--text-primary)]">
+                        {renderHighlightedSentence(card.exampleJp, [
+                          card.japanese,
+                          card.reading,
+                        ])}
+                      </div>
+                      <div
+                        className="flex justify-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <AudioControls japaneseText={card.exampleJp} compact />
+                      </div>
+                    </>
+                  ) : (
+                    <div
+                      className={`font-jp font-bold text-[var(--text-primary)] ${
+                        frontKanaText.length > 8
+                          ? "text-[26px] leading-relaxed"
+                          : "text-[52px] leading-tight"
+                      }`}
+                    >
+                      {frontKanaText}
+                    </div>
+                  )}
                 </div>
 
                 <div className="inline-flex items-center justify-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)]">
@@ -382,11 +687,18 @@ export default function FlashcardsPage() {
       ? dueCardsInFilter
       : filteredCards;
 
-  const sessionCount = Math.min(20, playTargetCards.length);
-  const playButtonLabel =
-    filterTab === "memorized"
-      ? `Ulangi Kosakata Dihafal (${sessionCount} Kartu)`
-      : `Play Flashcard (${sessionCount} Kartu)`;
+  const isGrammarTab = filterTab === "grammar";
+  const grammarPlayTargets =
+    dueGrammarCards.length > 0 ? dueGrammarCards : filteredGrammar;
+  const totalQueueCount = isGrammarTab
+    ? grammarPlayTargets.length
+    : playTargetCards.length;
+  const sessionCount = Math.min(sessionCap, totalQueueCount);
+  const playButtonLabel = isGrammarTab
+    ? `Review Tata Bahasa (${sessionCount} Pola)`
+    : filterTab === "memorized"
+    ? `Ulangi Kosakata Dihafal (${sessionCount} Kartu)`
+    : `Play Flashcard (${sessionCount} Kartu)`;
 
   return (
     <ExploreShell
@@ -427,6 +739,7 @@ export default function FlashcardsPage() {
             { id: "n5", label: "N5" },
             { id: "n4", label: "N4" },
             { id: "n3", label: "N3" },
+            { id: "grammar", label: `Tata Bahasa (${GRAMMAR_SRS_ITEMS.length})` },
             { id: "memorized", label: `Sudah Dihafal (${memorizedCount})` },
             ...(state.customVocabCards.length > 0
               ? [{ id: "video" as const, label: `Video (${state.customVocabCards.length})` }]
@@ -495,19 +808,21 @@ export default function FlashcardsPage() {
         })}
       </section>
 
-      {/* Play Card Summary */}
-      <section className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+      {/* Play Card Summary + Anti-Backlog & Context Mode Controls */}
+      <section className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3.5">
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
               {filterTab === "memorized"
                 ? "Penguatan Ingatan"
                 : `${LEVEL_LABELS[filterTab] ?? "Semua Level"}${
-                    categoryTab !== "all" ? ` · ${categoryTab}` : ""
+                    !isGrammarTab && categoryTab !== "all" ? ` · ${categoryTab}` : ""
                   }`}
             </div>
             <div className="text-[20px] font-bold text-[var(--text-primary)] mt-0.5">
-              {filterTab === "memorized"
+              {isGrammarTab
+                ? `${dueGrammarCards.length} Pola Siap Review (${filteredGrammar.length} Total)`
+                : filterTab === "memorized"
                 ? `${filteredCards.length} Kosakata Dihafal`
                 : `${dueCardsInFilter.length} Siap Review (${filteredCards.length} Total)`}
             </div>
@@ -515,25 +830,111 @@ export default function FlashcardsPage() {
           <Layers className="w-6 h-6 text-[var(--accent)]" />
         </div>
 
-        <div className="mt-4">
+        {/* Anti-Backlog Cap + Context Mode Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">Batas sesi:</span>
+            {([10, 15, 25] as const).map((cap) => (
+              <button
+                key={cap}
+                type="button"
+                onClick={() => setSessionCap(cap)}
+                className={`h-7 px-2.5 rounded-[8px] text-[11px] font-semibold border cursor-pointer ${
+                  sessionCap === cap
+                    ? "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]"
+                    : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-muted)]"
+                }`}
+              >
+                {cap}
+              </button>
+            ))}
+          </div>
+
+          {!isGrammarTab ? (
+            <button
+              type="button"
+              onClick={() => setContextMode((v) => !v)}
+              className={`h-7 px-2.5 rounded-[8px] text-[11px] font-semibold border cursor-pointer ${
+                contextMode
+                  ? "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]"
+                  : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-muted)]"
+              }`}
+            >
+              Mode Kalimat: {contextMode ? "On" : "Off"}
+            </button>
+          ) : null}
+        </div>
+
+        {totalQueueCount > sessionCap ? (
+          <p className="text-[12px] text-[var(--text-muted)] bg-[var(--bg-surface)] px-3 py-2 rounded-[10px]">
+            Mode Cicil Santai aktif: cukup review {sessionCap} kartu dulu hari ini agar
+            antrean tidak bikin stres (jadwal memakai FSRS adaptif).
+          </p>
+        ) : null}
+
+        <div>
           <ActionButton
-            disabled={playTargetCards.length === 0}
-            onClick={() => startSession(playTargetCards)}
+            disabled={totalQueueCount === 0}
+            onClick={() =>
+              isGrammarTab
+                ? startGrammarSession(grammarPlayTargets)
+                : startSession(playTargetCards)
+            }
           >
-            {playTargetCards.length === 0
-              ? "Belum ada kosakata di filter ini"
+            {totalQueueCount === 0
+              ? "Belum ada materi di filter ini"
               : playButtonLabel}
           </ActionButton>
         </div>
       </section>
 
-      {/* Vocabulary List */}
+      {/* Vocabulary or Grammar List */}
       <section className="mt-6">
         <h2 className="text-[14px] font-semibold text-[var(--text-muted)] mb-3">
-          Daftar Kosakata ({filteredCards.length})
+          {isGrammarTab
+            ? `Daftar Pola Tata Bahasa (${filteredGrammar.length})`
+            : `Daftar Kosakata (${filteredCards.length})`}
         </h2>
 
-        {filteredCards.length === 0 ? (
+        {isGrammarTab ? (
+          <div className="divide-y divide-[var(--border-subtle)] rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] overflow-hidden">
+            {filteredGrammar.map((g) => {
+              const rec = state.srs[g.id];
+              return (
+                <div key={g.id} className="px-4 py-3.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-jp text-[16px] font-bold text-[var(--accent)]">
+                        {g.pattern}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-[6px] bg-[var(--bg-surface)] text-[10px] font-semibold text-[var(--text-muted)]">
+                        {g.tierLabel}
+                      </span>
+                    </div>
+                    <div className="text-[13px] font-medium text-[var(--text-primary)] mt-0.5">
+                      {g.titleId}
+                    </div>
+                    <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
+                      {rec
+                        ? `FSRS · Interval ${rec.intervalDays} hari`
+                        : "Belum masuk jadwal review"}
+                    </div>
+                  </div>
+                  {g.exampleJp ? (
+                    <button
+                      type="button"
+                      onClick={() => speakText(g.exampleJp, { lang: "ja-JP", rate: 0.95 })}
+                      aria-label={`Dengar contoh ${g.pattern}`}
+                      className="w-9 h-9 rounded-[10px] flex items-center justify-center text-[var(--accent)] hover:bg-[var(--bg-surface)] cursor-pointer shrink-0"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : filteredCards.length === 0 ? (
           <div className="p-6 rounded-[16px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-center">
             <p className="text-[14px] text-[var(--text-muted)]">
               {filterTab === "memorized"

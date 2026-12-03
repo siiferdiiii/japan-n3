@@ -21,10 +21,12 @@ export interface LevelProgress {
   level1Completed: boolean;
   level1BestScore: number;
   kanaMasteredIds: string[];
+  kanaSoundsCompletedIds: string[];
 
   level2Completed: boolean;
   level2BestScore: number;
   readingMasteredIds: string[];
+  countersCompletedIds: string[];
 
   level3Completed: boolean;
   level3BestScore: number;
@@ -40,6 +42,7 @@ export interface LevelProgress {
   tierN3: TierProgressData;
 
   memorizedVocabIds: string[];
+  mistakeQuestionIds: string[];
 }
 
 export interface SrsRecord {
@@ -49,6 +52,11 @@ export interface SrsRecord {
   repetitions: number;
   dueAt: string; // ISO timestamp
   lastReviewedAt: string;
+  /** FSRS parameters (optional for backward compatibility) */
+  difficulty?: number; // 1..10
+  stability?: number; // days until retrievability drops to 90%
+  lapses?: number;
+  kind?: "vocab" | "grammar";
 }
 
 export interface WatchHistoryItem {
@@ -87,6 +95,75 @@ export interface KanaCharacter {
   rowLabel: string;
   mnemonic: string;
   strokes: StrokeGuide[];
+}
+
+export interface KanaSoundQuiz {
+  id: string;
+  mode: "listen" | "read";
+  promptId: string;
+  promptJp?: string;
+  audioText: string;
+  options: {
+    id: string;
+    label: string;
+    isCorrect: boolean;
+    explanation: string;
+  }[];
+}
+
+export interface KanaSoundPair {
+  base?: string;
+  derived: string;
+  romaji: string;
+  note?: string;
+}
+
+export interface KanaSoundModule {
+  id: string;
+  title: string;
+  badge: string;
+  summaryId: string;
+  ruleTip: string;
+  pairs: KanaSoundPair[];
+  quizzes: KanaSoundQuiz[];
+}
+
+export interface CounterItem {
+  valueLabel: string;
+  japanese: string;
+  reading: string;
+  romaji: string;
+  isIrregular?: boolean;
+  note?: string;
+}
+
+export interface CounterQuiz {
+  id: string;
+  mode: "listen" | "read";
+  promptId: string;
+  promptJp?: string;
+  audioText: string;
+  options: {
+    id: string;
+    label: string;
+    isCorrect: boolean;
+    explanation: string;
+  }[];
+}
+
+export interface CounterModule {
+  id: string;
+  title: string;
+  badge: string;
+  summaryId: string;
+  ruleTip: string;
+  items: CounterItem[];
+  examples: {
+    japanese: string;
+    reading: string;
+    indonesian: string;
+  }[];
+  quizzes: CounterQuiz[];
 }
 
 export interface FuriganaSegment {
@@ -197,7 +274,10 @@ export interface StoryChapter {
 export interface KanjiRadical {
   symbol: string;
   nameId: string;
+  role?: "semantic" | "phonetic" | "pictograph";
 }
+
+export type KanjiCompositionType = "pictograph" | "kaii" | "keisei";
 
 export interface KanjiExample {
   word: string;
@@ -212,6 +292,11 @@ export interface KanjiN5Item {
   onyomi: string;
   kunyomi: string;
   group: string;
+  compositionType?: KanjiCompositionType;
+  phoneticBase?: {
+    symbol: string;
+    reading: string;
+  };
   radicals: KanjiRadical[];
   mnemonic: string;
   examples: KanjiExample[];
@@ -231,12 +316,27 @@ export interface GrammarQuizItem {
   }[];
 }
 
+export interface GrammarScrambleItem {
+  promptId: string;
+  indonesianHint: string;
+  /** Correct ordered tokens/chunks */
+  tokens: string[];
+  /** 0-based index of the ★ marked slot (JLPT style) */
+  starIndex: number;
+  explanation: string;
+}
+
 export interface GrammarN5Lesson {
   id: string;
   pattern: string;
   titleId: string;
   summaryId: string;
   formula: string;
+  contextHook?: string;
+  compareNote?: {
+    otherPattern: string;
+    differenceId: string;
+  };
   examples: {
     segments: FuriganaSegment[];
     plainJp: string;
@@ -244,6 +344,7 @@ export interface GrammarN5Lesson {
     indonesian: string;
   }[];
   quizzes: GrammarQuizItem[];
+  scramble?: GrammarScrambleItem;
 }
 
 export type JlptSectionId = "mojigoi" | "bunpou_dokkai" | "choukai";

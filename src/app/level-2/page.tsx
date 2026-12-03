@@ -2,23 +2,39 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpenCheck, CheckCircle2, Volume2 } from "lucide-react";
+import { ArrowLeft, BookOpenCheck, Calculator, CheckCircle2, Volume2 } from "lucide-react";
 import { READING_EXAM_QUESTIONS, READING_ITEMS } from "@/data/reading";
+import { COUNTER_MODULES } from "@/data/counters";
 import { useApp } from "@/components/providers/AppProvider";
 import { FocusShell, MobileFrame } from "@/components/layout/MobileShell";
 import { ActionButton, AudioControls, ColoredSpanText, JapaneseText } from "@/components/ui/Primitives";
 import { speakText } from "@/lib/audio";
 
-type Mode = "menu" | "practice" | "exam";
+type Mode = "menu" | "practice" | "counter" | "exam";
 
 export default function Level2Page() {
-  const { state, hydrated, markReadingMastered, passLevel2Exam } = useApp();
+  const {
+    state,
+    hydrated,
+    markReadingMastered,
+    markCounterCompleted,
+    passLevel2Exam,
+    recordMistakes,
+    resolveMistake,
+  } = useApp();
   const [mode, setMode] = useState<Mode>("menu");
   const [index, setIndex] = useState(0);
   const [showFurigana, setShowFurigana] = useState(true);
   const [showRomaji, setShowRomaji] = useState(true);
   const [showWordColors, setShowWordColors] = useState(true);
   const [showMeaning, setShowMeaning] = useState(false);
+
+  // Counter module state
+  const [activeCounterId, setActiveCounterId] = useState<string>(COUNTER_MODULES[0].id);
+  const [counterStep, setCounterStep] = useState<"learn" | "quiz">("learn");
+  const [counterQuizIdx, setCounterQuizIdx] = useState(0);
+  const [counterSelectedOpt, setCounterSelectedOpt] = useState<string | null>(null);
+  const [counterSubmitted, setCounterSubmitted] = useState(false);
 
   // Exam state
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -51,8 +67,18 @@ export default function Level2Page() {
     setExamDone(null);
   };
 
+  const startCounterModule = (moduleId: string) => {
+    setActiveCounterId(moduleId);
+    setCounterStep("learn");
+    setCounterQuizIdx(0);
+    setCounterSelectedOpt(null);
+    setCounterSubmitted(false);
+    setMode("counter");
+  };
+
   if (mode === "menu") {
     const masteredCount = state.progress.readingMasteredIds.length;
+    const counterCompletedSet = new Set(state.progress.countersCompletedIds ?? []);
     const readyForExam = masteredCount >= 5;
 
     return (
@@ -70,7 +96,7 @@ export default function Level2Page() {
               Level 2 — Lancar Membaca
             </h1>
             <p className="text-[13px] text-[var(--text-muted)]">
-              {masteredCount}/{READING_ITEMS.length} materi bacaan selesai
+              {masteredCount}/{READING_ITEMS.length} bacaan · {counterCompletedSet.size}/{COUNTER_MODULES.length} modul angka &amp; counter
             </p>
           </div>
         </header>
@@ -78,7 +104,7 @@ export default function Level2Page() {
         <main className="flex-1 px-5 py-5 space-y-5">
           <section className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
             <div className="text-[15px] font-bold text-[var(--text-primary)]">
-              Latihan Membaca & Audio (TTS)
+              1. Latihan Membaca &amp; Audio (TTS)
             </div>
             <p className="text-[13px] text-[var(--text-muted)] mt-1.5 leading-relaxed">
               Latih kelancaran membaca kata, bunyi panjang (ー), konsonan ganda (っ), dan
@@ -91,10 +117,43 @@ export default function Level2Page() {
             </div>
           </section>
 
+          <section className="space-y-3">
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--text-muted)]">
+              <Calculator className="w-4 h-4 text-[var(--accent)]" />
+              <span>2. Angka, Waktu, Tanggal &amp; Counter Penting</span>
+            </div>
+            {COUNTER_MODULES.map((mod) => {
+              const done = counterCompletedSet.has(mod.id);
+              return (
+                <button
+                  key={mod.id}
+                  type="button"
+                  onClick={() => startCounterModule(mod.id)}
+                  className="w-full p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                >
+                  <div>
+                    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)] mb-1">
+                      {mod.badge}
+                    </span>
+                    <div className="text-[15px] font-bold text-[var(--text-primary)]">
+                      {mod.title}
+                    </div>
+                    <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
+                      {mod.items.length} pola utama · {mod.quizzes.length} soal latihan
+                    </p>
+                  </div>
+                  {done ? (
+                    <CheckCircle2 className="w-5 h-5 text-[var(--success)] shrink-0" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </section>
+
           <section className="p-4 rounded-[16px] bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
             <div className="flex items-center gap-2 text-[15px] font-bold text-[var(--text-primary)]">
               <BookOpenCheck className="w-4 h-4 text-[var(--accent)]" />
-              <span>Ujian Kelulusan Membaca & Listening</span>
+              <span>3. Ujian Kelulusan Membaca &amp; Listening</span>
             </div>
             <p className="text-[13px] text-[var(--text-muted)] mt-1.5 leading-relaxed">
               Uji kemampuan membaca tanpa romaji dan mengenali pelafalan audio. Lulus
@@ -240,6 +299,222 @@ export default function Level2Page() {
     );
   }
 
+  if (mode === "counter") {
+    const counterMod =
+      COUNTER_MODULES.find((m) => m.id === activeCounterId) ?? COUNTER_MODULES[0];
+    const totalSteps = 1 + counterMod.quizzes.length;
+    const currentStep = counterStep === "learn" ? 1 : 2 + counterQuizIdx;
+    const quiz = counterMod.quizzes[counterQuizIdx] ?? counterMod.quizzes[0];
+    const selectedOptObj = quiz.options.find((o) => o.id === counterSelectedOpt);
+    const isLastQuiz = counterQuizIdx + 1 >= counterMod.quizzes.length;
+
+    return (
+      <FocusShell
+        onCloseClick={() => setMode("menu")}
+        progressPercent={(currentStep / totalSteps) * 100}
+        counterLabel={`${currentStep}/${totalSteps}`}
+        centerStage={
+          counterStep === "learn" ? (
+            <div className="space-y-4">
+              <div className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2">
+                <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)]">
+                  {counterMod.badge}
+                </span>
+                <h2 className="text-[17px] font-bold text-[var(--text-primary)]">
+                  {counterMod.title}
+                </h2>
+                <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+                  {counterMod.summaryId}
+                </p>
+                <div className="p-3 rounded-[10px] bg-[var(--bg-surface)] text-[12px] font-medium text-[var(--text-primary)] leading-relaxed">
+                  {counterMod.ruleTip}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {counterMod.items.map((item, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() =>
+                      speakText(item.reading.replace(/・/g, "、"), { lang: "ja-JP", rate: 0.9 })
+                    }
+                    className={`w-full p-3.5 rounded-[14px] border flex items-center justify-between gap-3 text-left cursor-pointer transition-colors ${
+                      item.isIrregular
+                        ? "bg-[var(--warning-bg)]/40 border-[var(--warning)]/40 hover:border-[var(--accent)]"
+                        : "bg-[var(--bg-elevated)] border-[var(--border-subtle)] hover:border-[var(--accent)]"
+                    }`}
+                  >
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                        {item.valueLabel}
+                        {item.isIrregular ? " · Bunyi Khusus" : ""}
+                      </div>
+                      <div className="font-jp text-[16px] font-bold text-[var(--text-primary)] mt-0.5">
+                        {item.japanese}
+                      </div>
+                      <div className="font-jp text-[13px] font-semibold text-[var(--accent)]">
+                        {item.reading}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        {item.romaji}
+                        {item.note ? ` — ${item.note}` : ""}
+                      </div>
+                    </div>
+                    <Volume2 className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                {counterMod.examples.map((ex, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3.5 rounded-[14px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-1.5"
+                  >
+                    <div className="font-jp text-[16px] font-semibold text-[var(--text-primary)]">
+                      {ex.japanese}
+                    </div>
+                    <div className="text-[12px] text-[var(--text-muted)]">{ex.indonesian}</div>
+                    <AudioControls japaneseText={ex.reading} compact />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center space-y-3">
+                <span className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  {quiz.mode === "listen" ? "Latihan Dengar" : "Latihan Baca"}
+                </span>
+
+                {quiz.promptJp ? (
+                  <div className="font-jp text-[26px] font-bold text-[var(--text-primary)]">
+                    {quiz.promptJp}
+                  </div>
+                ) : null}
+
+                <div className="flex justify-center">
+                  {quiz.mode === "listen" ? (
+                    <button
+                      type="button"
+                      onClick={() => speakText(quiz.audioText, { lang: "ja-JP", rate: 0.9 })}
+                      className="min-h-[48px] px-5 rounded-[12px] bg-[var(--accent)] text-white text-[14px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      <span>Putar Audio Soal</span>
+                    </button>
+                  ) : (
+                    <AudioControls japaneseText={quiz.audioText} compact />
+                  )}
+                </div>
+
+                <p className="text-[14px] text-[var(--text-muted)] leading-relaxed">
+                  {quiz.promptId}
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                {quiz.options.map((opt) => {
+                  const isSelected = counterSelectedOpt === opt.id;
+                  let style =
+                    "bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)]";
+                  if (counterSubmitted) {
+                    if (opt.isCorrect) {
+                      style = "bg-[var(--success-bg)] border-[var(--success)] text-[var(--success)]";
+                    } else if (isSelected) {
+                      style = "bg-[var(--error-bg)] border-[var(--error)] text-[var(--error)]";
+                    }
+                  } else if (isSelected) {
+                    style = "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]";
+                  }
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={counterSubmitted}
+                      onClick={() => setCounterSelectedOpt(opt.id)}
+                      className={`w-full min-h-[50px] px-4 py-3 rounded-[12px] border text-left font-jp text-[15px] font-semibold cursor-pointer transition-colors ${style}`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )
+        }
+        thumbZone={
+          counterStep === "learn" ? (
+            <ActionButton onClick={() => setCounterStep("quiz")}>
+              Uji Pemahaman ({counterMod.quizzes.length} Soal)
+            </ActionButton>
+          ) : (
+            <div className="space-y-3">
+              {counterSubmitted && selectedOptObj ? (
+                <div
+                  className={`p-3 rounded-[12px] text-[13px] font-medium ${
+                    selectedOptObj.isCorrect
+                      ? "bg-[var(--success-bg)] text-[var(--success)]"
+                      : "bg-[var(--error-bg)] text-[var(--error)]"
+                  }`}
+                >
+                  {selectedOptObj.explanation}
+                </div>
+              ) : null}
+
+              {!counterSubmitted ? (
+                <ActionButton
+                  disabled={!counterSelectedOpt}
+                  onClick={() => {
+                    setCounterSubmitted(true);
+                    if (selectedOptObj?.isCorrect) {
+                      speakText(quiz.audioText, { lang: "ja-JP", rate: 0.95 });
+                    }
+                  }}
+                >
+                  Cek Jawaban
+                </ActionButton>
+              ) : selectedOptObj?.isCorrect ? (
+                isLastQuiz ? (
+                  <ActionButton
+                    variant="success"
+                    onClick={() => {
+                      markCounterCompleted(counterMod.id);
+                      setMode("menu");
+                    }}
+                  >
+                    Selesai Modul Ini
+                  </ActionButton>
+                ) : (
+                  <ActionButton
+                    onClick={() => {
+                      setCounterQuizIdx((q) => q + 1);
+                      setCounterSelectedOpt(null);
+                      setCounterSubmitted(false);
+                    }}
+                  >
+                    Soal Berikutnya ({counterQuizIdx + 2}/{counterMod.quizzes.length})
+                  </ActionButton>
+                )
+              ) : (
+                <ActionButton
+                  variant="secondary"
+                  onClick={() => {
+                    setCounterSelectedOpt(null);
+                    setCounterSubmitted(false);
+                  }}
+                >
+                  Coba Pilih Lagi
+                </ActionButton>
+              )}
+            </div>
+          )
+        }
+      />
+    );
+  }
+
   // EXAM MODE
   if (examDone) {
     return (
@@ -291,6 +566,9 @@ export default function Level2Page() {
     setSubmitted(true);
     if (selectedObj?.isCorrect) {
       setCorrectCount((c) => c + 1);
+      resolveMistake(question.id);
+    } else {
+      recordMistakes([question.id]);
     }
   };
 

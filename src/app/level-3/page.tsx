@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, CheckCircle2, Mic, Sparkles } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, Mic, RefreshCw, Sparkles } from "lucide-react";
 import { VOCAB_CARDS } from "@/data/vocab";
 import { STORY_CHAPTERS } from "@/data/stories";
 import { useApp } from "@/components/providers/AppProvider";
@@ -15,16 +15,60 @@ import {
   speakText,
   startJapaneseVoiceRecognition,
 } from "@/lib/audio";
+import { VocabCard } from "@/types/learning";
 
 type Level3Mode = "menu" | "recall" | "story";
 
-const RECALL_SET = VOCAB_CARDS.slice(0, 8);
+const RECALL_BATCH_SIZE = 8;
+
+function buildRecallDeck(
+  allCards: VocabCard[],
+  srsIds: Set<string>,
+  memorizedIds: Set<string>,
+  passedIds: Set<string>,
+  batchOffset: number
+): VocabCard[] {
+  const usable = allCards.filter(
+    (c) => c.indonesian.trim().length > 0 && c.acceptedInputs.length > 0
+  );
+
+  // Prioritize words user already started reviewing/saving that have not passed recall yet
+  const activeNotPassed = usable.filter(
+    (c) => (srsIds.has(c.id) || memorizedIds.has(c.id)) && !passedIds.has(c.id)
+  );
+  // Next, curated cards (those with romaji) not yet passed
+  const curatedNotPassed = usable.filter(
+    (c) => c.romaji.trim().length > 0 && !passedIds.has(c.id) && !srsIds.has(c.id) && !memorizedIds.has(c.id)
+  );
+  // Next, any remaining usable cards not yet passed
+  const restNotPassed = usable.filter(
+    (c) => c.romaji.trim().length === 0 && !passedIds.has(c.id) && !srsIds.has(c.id) && !memorizedIds.has(c.id)
+  );
+
+  const unseenPool = [...activeNotPassed, ...curatedNotPassed, ...restNotPassed];
+  if (unseenPool.length >= RECALL_BATCH_SIZE) {
+    const start = (batchOffset * RECALL_BATCH_SIZE) % Math.max(1, unseenPool.length - RECALL_BATCH_SIZE + 1);
+    return unseenPool.slice(start, start + RECALL_BATCH_SIZE);
+  }
+
+  // Fallback rotation across curated + active cards if almost all passed
+  const reviewPool = usable.filter((c) => c.romaji.trim().length > 0 || srsIds.has(c.id) || memorizedIds.has(c.id));
+  const combined = [...unseenPool, ...reviewPool.filter((c) => !unseenPool.some((u) => u.id === c.id))];
+  if (combined.length === 0) return usable.slice(0, RECALL_BATCH_SIZE);
+  const start = (batchOffset * RECALL_BATCH_SIZE) % combined.length;
+  const rotated = [...combined.slice(start), ...combined.slice(0, start)];
+  return rotated.slice(0, RECALL_BATCH_SIZE);
+}
 
 export default function Level3Page() {
   const { state, hydrated, markRecallPassed, markStoryCompleted } = useApp();
   const [mode, setMode] = useState<Level3Mode>("menu");
 
-  // Setoran Hafalan state
+  // Setoran Hafalan state (dynamic deck snapshot per session)
+  const [recallBatchOffset, setRecallBatchOffset] = useState(0);
+  const [activeRecallDeck, setActiveRecallDeck] = useState<VocabCard[]>(() =>
+    VOCAB_CARDS.slice(0, RECALL_BATCH_SIZE)
+  );
   const [recallIdx, setRecallIdx] = useState(0);
   const [recallType, setRecallType] = useState<"silent" | "voice">("silent");
   const [recallInput, setRecallInput] = useState("");
@@ -51,6 +95,29 @@ export default function Level3Page() {
 
   const speechSupported = isSpeechRecognitionSupported();
 
+  const allRecallPool = useMemo(
+    () => [...state.customVocabCards, ...VOCAB_CARDS],
+    [state.customVocabCards]
+  );
+
+  const previewRecallDeck = useMemo(
+    () =>
+      buildRecallDeck(
+        allRecallPool,
+        new Set(Object.keys(state.srs)),
+        new Set(state.progress.memorizedVocabIds),
+        new Set(state.progress.recallPassedIds),
+        recallBatchOffset
+      ),
+    [
+      allRecallPool,
+      state.srs,
+      state.progress.memorizedVocabIds,
+      state.progress.recallPassedIds,
+      recallBatchOffset,
+    ]
+  );
+
   // Timed Recall Countdown in Silent Mode
   useEffect(() => {
     if (mode !== "recall" || recallDone || recallFeedback !== null) return;
@@ -72,7 +139,16 @@ export default function Level3Page() {
     );
   }
 
-  const startRecall = () => {
+  const startRecall = (customOffset?: number) => {
+    const nextOffset = customOffset ?? recallBatchOffset;
+    const deck = buildRecallDeck(
+      allRecallPool,
+      new Set(Object.keys(state.srs)),
+      new Set(state.progress.memorizedVocabIds),
+      new Set(state.progress.recallPassedIds),
+      nextOffset
+    );
+    setActiveRecallDeck(deck);
     setMode("recall");
     setRecallIdx(0);
     setRecallInput("");
@@ -135,25 +211,35 @@ export default function Level3Page() {
             </div>
           </div>
 
-          <div className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
-            <div className="flex items-center justify-between">
+          <div className="p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <div className="text-[15px] font-bold text-[var(--text-primary)]">
-                2. Setoran Hafalan ({RECALL_SET.length} Kata Inti)
+                2. Setoran Hafalan ({activeRecallDeck.length} Kata / Sesi)
               </div>
-              {recallPassedCount >= RECALL_SET.length ? (
-                <CheckCircle2 className="w-5 h-5 text-[var(--success)]" />
-              ) : null}
+              <span className="text-[12px] font-semibold text-[var(--success)]">
+                {recallPassedCount} kata lolos
+              </span>
             </div>
-            <p className="text-[13px] text-[var(--text-muted)] mt-1 leading-relaxed">
-              Uji hafalan aktif dengan 2 pilihan: ucapkan langsung via mikrofon (Mode
-              Suara) atau ketik cepat tanpa contekan (Mode Sunyi).
+            <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+              Otomatis mengambil kata yang sedang kamu pelajari atau kosakata baru yang belum
+              disetor (Mode Suara / Mode Sunyi).
             </p>
-            <div className="mt-3">
-              <ActionButton onClick={startRecall} variant="secondary">
-                {recallPassedCount > 0
-                  ? `Ulangi Setoran (${Math.min(recallPassedCount, RECALL_SET.length)}/${RECALL_SET.length} lolos)`
-                  : "Mulai Setoran Hafalan"}
+            <div className="font-jp text-[12px] text-[var(--text-muted)] bg-[var(--bg-surface)] px-3 py-2 rounded-[10px]">
+              Set berikutnya: {previewRecallDeck.map((c) => c.japanese).join(" · ")}
+            </div>
+            <div className="grid grid-cols-[1fr_auto] gap-2 pt-0.5">
+              <ActionButton onClick={() => startRecall()} variant="secondary">
+                Mulai Setoran Hafalan
               </ActionButton>
+              <button
+                type="button"
+                onClick={() => setRecallBatchOffset((o) => o + 1)}
+                aria-label="Acak set kata setoran"
+                title="Ganti set kata"
+                className="min-h-[48px] px-3.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--accent)] inline-flex items-center justify-center cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
@@ -217,7 +303,7 @@ export default function Level3Page() {
   // SETORAN HAFALAN MODE
   if (mode === "recall") {
     if (recallDone) {
-      const pct = Math.round((recallScore / RECALL_SET.length) * 100);
+      const pct = Math.round((recallScore / activeRecallDeck.length) * 100);
       return (
         <MobileFrame>
           <div className="flex-1 px-5 py-10 flex flex-col justify-between text-center">
@@ -229,12 +315,24 @@ export default function Level3Page() {
                 Setoran Hafalan Selesai!
               </h2>
               <p className="text-[15px] text-[var(--text-muted)] mt-2">
-                Skor hafalan kamu: {recallScore}/{RECALL_SET.length} ({pct}%). Lanjut ke
-                Cerita Interaktif untuk menamatkan Level 3.
+                Skor hafalan kamu: {recallScore}/{activeRecallDeck.length} ({pct}%). Lanjut ke
+                Cerita Interaktif atau setor batch kata berikutnya.
               </p>
             </div>
             <div className="space-y-3">
-              <ActionButton onClick={() => startStory(STORY_CHAPTERS[0].id)}>Lanjut ke Cerita Interaktif</ActionButton>
+              <ActionButton onClick={() => startStory(STORY_CHAPTERS[0].id)}>
+                Lanjut ke Cerita Interaktif
+              </ActionButton>
+              <ActionButton
+                variant="outline"
+                onClick={() => {
+                  const next = recallBatchOffset + 1;
+                  setRecallBatchOffset(next);
+                  startRecall(next);
+                }}
+              >
+                Setor {RECALL_BATCH_SIZE} Kata Berikutnya
+              </ActionButton>
               <ActionButton variant="secondary" onClick={() => setMode("menu")}>
                 Kembali ke Menu Level 3
               </ActionButton>
@@ -244,7 +342,7 @@ export default function Level3Page() {
       );
     }
 
-    const card = RECALL_SET[recallIdx];
+    const card = activeRecallDeck[recallIdx] ?? activeRecallDeck[0];
 
     const submitSilentRecall = () => {
       const res = evaluateRecallMatch(recallInput, card.acceptedInputs);
@@ -294,7 +392,7 @@ export default function Level3Page() {
     };
 
     const nextRecall = () => {
-      if (recallIdx + 1 < RECALL_SET.length) {
+      if (recallIdx + 1 < activeRecallDeck.length) {
         setRecallIdx(recallIdx + 1);
         setRecallInput("");
         setRecallFeedback(null);
@@ -307,8 +405,8 @@ export default function Level3Page() {
     return (
       <FocusShell
         onCloseClick={() => setMode("menu")}
-        progressPercent={((recallIdx + (recallFeedback ? 1 : 0)) / RECALL_SET.length) * 100}
-        counterLabel={`${recallIdx + 1}/${RECALL_SET.length}`}
+        progressPercent={((recallIdx + (recallFeedback ? 1 : 0)) / activeRecallDeck.length) * 100}
+        counterLabel={`${recallIdx + 1}/${activeRecallDeck.length}`}
         centerStage={
           <div className="space-y-5 text-center">
             <div className="flex items-center justify-center gap-2">
@@ -416,7 +514,7 @@ export default function Level3Page() {
               )
             ) : (
               <ActionButton onClick={nextRecall}>
-                {recallIdx + 1 < RECALL_SET.length ? "Kosakata Berikutnya" : "Selesai Setoran"}
+                {recallIdx + 1 < activeRecallDeck.length ? "Kosakata Berikutnya" : "Selesai Setoran"}
               </ActionButton>
             )}
           </div>

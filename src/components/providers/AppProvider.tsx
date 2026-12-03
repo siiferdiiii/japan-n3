@@ -61,10 +61,12 @@ interface AppContextValue {
   syncNow: () => Promise<void>;
   setTheme: (theme: ThemePreference) => void;
   markKanaMastered: (kanaId: string) => void;
+  markKanaSoundCompleted: (soundId: string) => void;
   passLevel1Exam: (score: number) => void;
   markReadingMastered: (readingId: string) => void;
+  markCounterCompleted: (counterId: string) => void;
   passLevel2Exam: (score: number) => void;
-  reviewCard: (cardId: string, rating: SrsRating) => void;
+  reviewCard: (cardId: string, rating: SrsRating, kind?: "vocab" | "grammar") => void;
   markRecallPassed: (cardId: string) => void;
   markStoryCompleted: (storyId: string, score: number) => void;
   markKanjiN5Mastered: (kanjiId: string) => void;
@@ -73,6 +75,8 @@ interface AppContextValue {
   markTierKanjiMastered: (tier: "n4" | "n3", kanjiId: string) => void;
   markTierGrammarCompleted: (tier: "n4" | "n3", lessonId: string) => void;
   recordTierExamResult: (tier: "n4" | "n3", score: number, passed: boolean) => void;
+  recordMistakes: (questionIds: string[]) => void;
+  resolveMistake: (questionId: string) => void;
   saveCustomVocabCard: (card: VocabCard) => void;
   removeCustomVocabCard: (cardId: string) => void;
   toggleMemorizedVocab: (cardId: string) => void;
@@ -419,6 +423,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [commit]
   );
 
+  const markKanaSoundCompleted = useCallback(
+    (soundId: string) => {
+      commit((prev) => {
+        const list = prev.progress.kanaSoundsCompletedIds ?? [];
+        if (list.includes(soundId)) return prev;
+        return {
+          ...prev,
+          progress: {
+            ...prev.progress,
+            kanaSoundsCompletedIds: [...list, soundId],
+          },
+        };
+      });
+    },
+    [commit]
+  );
+
   const passLevel1Exam = useCallback(
     (score: number) => {
       commit((prev) => ({
@@ -449,6 +470,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [commit]
   );
 
+  const markCounterCompleted = useCallback(
+    (counterId: string) => {
+      commit((prev) => {
+        const list = prev.progress.countersCompletedIds ?? [];
+        if (list.includes(counterId)) return prev;
+        return {
+          ...prev,
+          progress: {
+            ...prev.progress,
+            countersCompletedIds: [...list, counterId],
+          },
+        };
+      });
+    },
+    [commit]
+  );
+
   const passLevel2Exam = useCallback(
     (score: number) => {
       commit((prev) => ({
@@ -464,9 +502,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const reviewCard = useCallback(
-    (cardId: string, rating: SrsRating) => {
+    (cardId: string, rating: SrsRating, kind?: "vocab" | "grammar") => {
       commit((prev) => {
-        const nextRecord = calculateNextSrs(prev.srs[cardId], cardId, rating);
+        const nextRecord = calculateNextSrs(prev.srs[cardId], cardId, rating, kind);
         return {
           ...prev,
           srs: {
@@ -534,12 +572,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const markGrammarN5Completed = useCallback(
     (lessonId: string) => {
       commit((prev) => {
-        if (prev.progress.grammarN5CompletedIds.includes(lessonId)) return prev;
+        const alreadyDone = prev.progress.grammarN5CompletedIds.includes(lessonId);
+        const nextSrs = prev.srs[lessonId]
+          ? prev.srs
+          : {
+              ...prev.srs,
+              [lessonId]: calculateNextSrs(undefined, lessonId, "good", "grammar"),
+            };
+        if (alreadyDone && prev.srs[lessonId]) return prev;
         return {
           ...prev,
+          srs: nextSrs,
           progress: {
             ...prev.progress,
-            grammarN5CompletedIds: [...prev.progress.grammarN5CompletedIds, lessonId],
+            grammarN5CompletedIds: alreadyDone
+              ? prev.progress.grammarN5CompletedIds
+              : [...prev.progress.grammarN5CompletedIds, lessonId],
           },
         };
       });
@@ -587,15 +635,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       commit((prev) => {
         const key = tier === "n4" ? "tierN4" : "tierN3";
         const current = prev.progress[key];
-        if (current.grammarCompletedIds.includes(lessonId)) return prev;
+        const alreadyDone = current.grammarCompletedIds.includes(lessonId);
+        const nextSrs = prev.srs[lessonId]
+          ? prev.srs
+          : {
+              ...prev.srs,
+              [lessonId]: calculateNextSrs(undefined, lessonId, "good", "grammar"),
+            };
+        if (alreadyDone && prev.srs[lessonId]) return prev;
         return {
           ...prev,
+          srs: nextSrs,
           progress: {
             ...prev.progress,
             [key]: {
               ...current,
-              grammarCompletedIds: [...current.grammarCompletedIds, lessonId],
+              grammarCompletedIds: alreadyDone
+                ? current.grammarCompletedIds
+                : [...current.grammarCompletedIds, lessonId],
             },
+          },
+        };
+      });
+    },
+    [commit]
+  );
+
+  const recordMistakes = useCallback(
+    (questionIds: string[]) => {
+      if (questionIds.length === 0) return;
+      commit((prev) => {
+        const existing = prev.progress.mistakeQuestionIds ?? [];
+        const merged = Array.from(new Set([...existing, ...questionIds]));
+        if (merged.length === existing.length) return prev;
+        return {
+          ...prev,
+          progress: {
+            ...prev.progress,
+            mistakeQuestionIds: merged,
+          },
+        };
+      });
+    },
+    [commit]
+  );
+
+  const resolveMistake = useCallback(
+    (questionId: string) => {
+      commit((prev) => {
+        const existing = prev.progress.mistakeQuestionIds ?? [];
+        if (!existing.includes(questionId)) return prev;
+        return {
+          ...prev,
+          progress: {
+            ...prev.progress,
+            mistakeQuestionIds: existing.filter((id) => id !== questionId),
           },
         };
       });
@@ -718,8 +812,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         syncNow,
         setTheme,
         markKanaMastered,
+        markKanaSoundCompleted,
         passLevel1Exam,
         markReadingMastered,
+        markCounterCompleted,
         passLevel2Exam,
         reviewCard,
         markRecallPassed,
@@ -730,6 +826,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         markTierKanjiMastered,
         markTierGrammarCompleted,
         recordTierExamResult,
+        recordMistakes,
+        resolveMistake,
         saveCustomVocabCard,
         removeCustomVocabCard,
         toggleMemorizedVocab,

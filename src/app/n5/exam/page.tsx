@@ -19,7 +19,7 @@ function formatTimer(sec: number): string {
 }
 
 export default function JlptN5ExamPage() {
-  const { hydrated, recordJlptN5Result } = useApp();
+  const { hydrated, recordJlptN5Result, recordMistakes, resolveMistake } = useApp();
   const [phase, setPhase] = useState<ExamPhase>("briefing");
   const [sectionIdx, setSectionIdx] = useState(0);
   const [questionIdx, setQuestionIdx] = useState(0);
@@ -54,10 +54,23 @@ export default function JlptN5ExamPage() {
       });
 
       const passed = overallPct >= 60 && allSectionsAboveMin;
+      const wrongIds: string[] = [];
+      for (const q of JLPT_N5_QUESTIONS) {
+        const chosen = finalAnswers[q.id];
+        const isRight = q.options.some((o) => o.id === chosen && o.isCorrect);
+        if (isRight) {
+          resolveMistake(q.id);
+        } else {
+          wrongIds.push(q.id);
+        }
+      }
+      if (wrongIds.length > 0) {
+        recordMistakes(wrongIds);
+      }
       recordJlptN5Result(overallPct, passed);
       setPhase("report");
     },
-    [recordJlptN5Result]
+    [recordJlptN5Result, recordMistakes, resolveMistake]
   );
 
   const advanceSectionOrFinish = useCallback(

@@ -300,7 +300,11 @@ export function mergeAppStates(localState: AppState, cloudState: AppState): AppS
   const mergedSrs: Record<string, SrsRecord> = { ...localState.srs };
   for (const [id, rec] of Object.entries(cloudState.srs)) {
     const existing = mergedSrs[id];
-    if (!existing || rec.repetitions >= existing.repetitions) {
+    if (
+      !existing ||
+      rec.lastReviewedAt > existing.lastReviewedAt ||
+      rec.repetitions > existing.repetitions
+    ) {
       mergedSrs[id] = rec;
     }
   }
@@ -323,10 +327,18 @@ export function mergeAppStates(localState: AppState, cloudState: AppState): AppS
       level1Completed: lp.level1Completed || cp.level1Completed,
       level1BestScore: Math.max(lp.level1BestScore, cp.level1BestScore),
       kanaMasteredIds: uniqueStrings(lp.kanaMasteredIds, cp.kanaMasteredIds),
+      kanaSoundsCompletedIds: uniqueStrings(
+        lp.kanaSoundsCompletedIds ?? [],
+        cp.kanaSoundsCompletedIds ?? []
+      ),
 
       level2Completed: lp.level2Completed || cp.level2Completed,
       level2BestScore: Math.max(lp.level2BestScore, cp.level2BestScore),
       readingMasteredIds: uniqueStrings(lp.readingMasteredIds, cp.readingMasteredIds),
+      countersCompletedIds: uniqueStrings(
+        lp.countersCompletedIds ?? [],
+        cp.countersCompletedIds ?? []
+      ),
 
       level3Completed: lp.level3Completed || cp.level3Completed,
       level3BestScore: Math.max(lp.level3BestScore, cp.level3BestScore),
@@ -352,6 +364,10 @@ export function mergeAppStates(localState: AppState, cloudState: AppState): AppS
       },
 
       memorizedVocabIds: uniqueStrings(lp.memorizedVocabIds, cp.memorizedVocabIds),
+      mistakeQuestionIds: uniqueStrings(
+        lp.mistakeQuestionIds ?? [],
+        cp.mistakeQuestionIds ?? []
+      ),
     },
     srs: mergedSrs,
     customVocabCards: Array.from(customMap.values()),

@@ -2,10 +2,12 @@
 
 import React, { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, ClipboardCheck, Trophy } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ClipboardCheck, RotateCcw, Trophy } from "lucide-react";
 import { PRACTICE_TASK_PACKS } from "@/data/practice-tasks";
+import { getMistakeQuestions, MistakeQuestionItem } from "@/data/mistake-bank";
+import { useApp } from "@/components/providers/AppProvider";
 import { FocusShell, MobileFrame } from "@/components/layout/MobileShell";
-import { ActionButton, AudioControls } from "@/components/ui/Primitives";
+import { ActionButton, AudioControls, JapaneseText } from "@/components/ui/Primitives";
 import { speakText } from "@/lib/audio";
 
 const PRACTICE_STORAGE_KEY = "kanamichi_practice_scores_v1";
@@ -55,6 +57,7 @@ function subscribePracticeScores(listener: () => void) {
 }
 
 export default function PracticeTasksPage() {
+  const { state, hydrated: appHydrated, recordMistakes, resolveMistake } = useApp();
   const hydrated = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -67,13 +70,15 @@ export default function PracticeTasksPage() {
   );
 
   const [activePackId, setActivePackId] = useState<string | null>(null);
+  const [mistakeMode, setMistakeMode] = useState(false);
+  const [mistakeDeck, setMistakeDeck] = useState<MistakeQuestionItem[]>([]);
   const [questionIdx, setQuestionIdx] = useState(0);
   const [selectedOptId, setSelectedOptId] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
   const [finishedPct, setFinishedPct] = useState<number | null>(null);
 
-  if (!hydrated) {
+  if (!hydrated || !appHydrated) {
     return (
       <MobileFrame>
         <div className="flex-1 flex items-center justify-center">
@@ -84,8 +89,10 @@ export default function PracticeTasksPage() {
   }
 
   const activePack = PRACTICE_TASK_PACKS.find((p) => p.id === activePackId) ?? null;
+  const currentMistakes = getMistakeQuestions(state.progress.mistakeQuestionIds ?? []);
 
   const startPack = (packId: string) => {
+    setMistakeMode(false);
     setActivePackId(packId);
     setQuestionIdx(0);
     setSelectedOptId(null);
@@ -94,7 +101,19 @@ export default function PracticeTasksPage() {
     setFinishedPct(null);
   };
 
-  if (!activePack) {
+  const startMistakeBank = () => {
+    if (currentMistakes.length === 0) return;
+    setActivePackId(null);
+    setMistakeDeck(currentMistakes);
+    setMistakeMode(true);
+    setQuestionIdx(0);
+    setSelectedOptId(null);
+    setSubmitted(false);
+    setCorrectCount(0);
+    setFinishedPct(null);
+  };
+
+  if (!activePack && !mistakeMode) {
     return (
       <MobileFrame>
         <header className="px-5 pt-5 pb-3 flex items-center gap-3 border-b border-[var(--border-subtle)]">
@@ -107,15 +126,49 @@ export default function PracticeTasksPage() {
           </Link>
           <div>
             <h1 className="text-[18px] font-bold text-[var(--text-primary)]">
-              Tugas & Latihan Mandiri
+              Tugas &amp; Latihan Mandiri
             </h1>
             <p className="text-[13px] text-[var(--text-muted)]">
-              32 soal tugas bertingkat dengan pembahasan langsung
+              32 soal tugas bertingkat + Bank Review Kesalahan
             </p>
           </div>
         </header>
 
         <main className="flex-1 px-5 py-5 space-y-3.5">
+          {/* Mistake Bank Card */}
+          <div className="p-4 rounded-[16px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--warning-bg)] text-[var(--warning)]">
+                    Mistake Bank
+                  </span>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    {currentMistakes.length} soal perlu diulang
+                  </span>
+                </div>
+                <h2 className="text-[15px] font-bold text-[var(--text-primary)] mt-1.5">
+                  Review Soal yang Pernah Salah
+                </h2>
+              </div>
+              <RotateCcw className="w-5 h-5 text-[var(--accent)] shrink-0" />
+            </div>
+            <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+              {currentMistakes.length > 0
+                ? "Setiap soal salah dari Tugas atau Simulasi JLPT otomatis masuk ke sini. Jawab benar sekali untuk membersihkannya."
+                : "Mantap! Belum ada antrean soal salah. Kalau ada jawaban keliru di tugas/simulasi, otomatis terkumpul di sini."}
+            </p>
+            <ActionButton
+              variant={currentMistakes.length > 0 ? "primary" : "secondary"}
+              disabled={currentMistakes.length === 0}
+              onClick={startMistakeBank}
+            >
+              {currentMistakes.length > 0
+                ? `Ulangi ${currentMistakes.length} Soal Salah`
+                : "Antrean Soal Salah Bersih"}
+            </ActionButton>
+          </div>
+
           {PRACTICE_TASK_PACKS.map((pack) => {
             const bestScore = scores[pack.id] ?? 0;
             const completed = bestScore >= 60;
@@ -171,6 +224,7 @@ export default function PracticeTasksPage() {
 
   if (finishedPct !== null) {
     const passed = finishedPct >= 60;
+    const totalCount = mistakeMode ? mistakeDeck.length : activePack?.questions.length ?? 0;
     return (
       <MobileFrame>
         <div className="flex-1 px-5 py-10 flex flex-col justify-between text-center">
@@ -185,22 +239,33 @@ export default function PracticeTasksPage() {
               <Trophy className="w-8 h-8" />
             </div>
             <h2 className="text-[22px] font-bold text-[var(--text-primary)]">
-              Tugas Selesai!
+              {mistakeMode ? "Review Kesalahan Selesai!" : "Tugas Selesai!"}
             </h2>
             <p className="text-[15px] text-[var(--text-muted)] mt-2">
-              {activePack.title}
+              {mistakeMode
+                ? "Soal yang dijawab benar sudah dibersihkan dari Mistake Bank."
+                : activePack?.title}
             </p>
             <div className="mt-4 inline-flex px-4 py-2 rounded-[12px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[18px] font-bold text-[var(--text-primary)]">
-              Skor: {correctCount}/{activePack.questions.length} ({finishedPct}%)
+              Skor: {correctCount}/{totalCount} ({finishedPct}%)
             </div>
           </div>
 
           <div className="space-y-3">
-            <ActionButton onClick={() => startPack(activePack.id)}>
-              Ulangi Tugas Ini
-            </ActionButton>
-            <ActionButton variant="secondary" onClick={() => setActivePackId(null)}>
-              Pilih Paket Tugas Lain
+            {!mistakeMode && activePack ? (
+              <ActionButton onClick={() => startPack(activePack.id)}>
+                Ulangi Tugas Ini
+              </ActionButton>
+            ) : null}
+            <ActionButton
+              variant={mistakeMode ? "primary" : "secondary"}
+              onClick={() => {
+                setActivePackId(null);
+                setMistakeMode(false);
+                setFinishedPct(null);
+              }}
+            >
+              Kembali ke Daftar Tugas
             </ActionButton>
           </div>
         </div>
@@ -208,18 +273,27 @@ export default function PracticeTasksPage() {
     );
   }
 
-  const question = activePack.questions[questionIdx];
+  const activeQuestions: MistakeQuestionItem[] = mistakeMode
+    ? mistakeDeck
+    : (activePack?.questions ?? []).map((q) => ({
+        ...q,
+        sourceLabel: activePack?.levelBadge ?? "",
+      }));
+  const question = activeQuestions[questionIdx];
   const selectedOpt = question.options.find((o) => o.id === selectedOptId);
-  const isLast = questionIdx + 1 >= activePack.questions.length;
+  const isLast = questionIdx + 1 >= activeQuestions.length;
 
   const handleSubmit = () => {
     if (!selectedOpt) return;
     setSubmitted(true);
     if (selectedOpt.isCorrect) {
       setCorrectCount((c) => c + 1);
+      resolveMistake(question.id);
       if (question.audioText) {
         speakText(question.audioText, { lang: "ja-JP", rate: 0.95 });
       }
+    } else {
+      recordMistakes([question.id]);
     }
   };
 
@@ -230,26 +304,49 @@ export default function PracticeTasksPage() {
       setSubmitted(false);
       return;
     }
-    const pct = Math.round((correctCount / activePack.questions.length) * 100);
-    savePracticeScore(activePack.id, pct);
+    const pct = Math.round((correctCount / activeQuestions.length) * 100);
+    if (!mistakeMode && activePack) {
+      savePracticeScore(activePack.id, pct);
+    }
     setFinishedPct(pct);
   };
 
   return (
     <FocusShell
-      onCloseClick={() => setActivePackId(null)}
-      progressPercent={((questionIdx + 1) / activePack.questions.length) * 100}
-      counterLabel={`${questionIdx + 1}/${activePack.questions.length}`}
+      onCloseClick={() => {
+        setActivePackId(null);
+        setMistakeMode(false);
+      }}
+      progressPercent={((questionIdx + 1) / activeQuestions.length) * 100}
+      counterLabel={`${questionIdx + 1}/${activeQuestions.length}`}
       centerStage={
         <div className="space-y-4">
+          {question.passageSegments ? (
+            <div className="p-4 rounded-[14px] bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+              <JapaneseText
+                segments={question.passageSegments}
+                showFurigana={true}
+                className="text-[17px] font-medium block"
+              />
+            </div>
+          ) : null}
+
           <div className="p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3">
             <div className="text-[12px] font-semibold uppercase tracking-wide text-[var(--accent)]">
-              {activePack.levelBadge}
+              {mistakeMode ? `Mistake Bank · ${question.sourceLabel}` : question.sourceLabel}
             </div>
             <p className="text-[14px] font-semibold text-[var(--text-primary)] leading-snug">
               {question.promptId}
             </p>
-            {question.promptJp ? (
+            {question.promptSegments ? (
+              <div className="p-3 rounded-[12px] bg-[var(--bg-surface)] text-center">
+                <JapaneseText
+                  segments={question.promptSegments}
+                  showFurigana={false}
+                  className="text-[20px] font-bold block"
+                />
+              </div>
+            ) : question.promptJp ? (
               <div className="p-3 rounded-[12px] bg-[var(--bg-surface)] font-jp text-[20px] font-bold text-[var(--text-primary)] text-center">
                 {question.promptJp}
               </div>

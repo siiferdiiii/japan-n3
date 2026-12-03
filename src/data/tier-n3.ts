@@ -8,9 +8,11 @@ export const KANJI_N3_DATA: KanjiN5Item[] = [
     onyomi: "ケツ",
     kunyomi: "き(める) / き(まる)",
     group: "Keputusan & Ekonomi",
+    compositionType: "keisei",
+    phoneticBase: { symbol: "夬", reading: "ケツ" },
     radicals: [
-      { symbol: "氵", nameId: "Air mengalir" },
-      { symbol: "夬", nameId: "Membuka bendungan" },
+      { symbol: "氵", nameId: "Air mengalir", role: "semantic" },
+      { symbol: "夬", nameId: "Bendungan (bunyi ケツ)", role: "phonetic" },
     ],
     mnemonic: "Membuka aliran air bendungan—sekali diputuskan, air langsung mengalir tegas.",
     examples: [
@@ -34,9 +36,11 @@ export const KANJI_N3_DATA: KanjiN5Item[] = [
     onyomi: "テイ / ジョウ",
     kunyomi: "さだ(める)",
     group: "Keputusan & Ekonomi",
+    compositionType: "keisei",
+    phoneticBase: { symbol: "疋", reading: "テイ" },
     radicals: [
-      { symbol: "宀", nameId: "Atap rumah" },
-      { symbol: "疋", nameId: "Kaki berdiri mantap" },
+      { symbol: "宀", nameId: "Atap rumah", role: "semantic" },
+      { symbol: "疋", nameId: "Tegak mantap (bunyi テイ)", role: "phonetic" },
     ],
     mnemonic: "Berdiri mantap di dalam atap rumah—posisi yang sudah pasti dan tetap.",
     examples: [
@@ -61,9 +65,11 @@ export const KANJI_N3_DATA: KanjiN5Item[] = [
     onyomi: "ヤク",
     kunyomi: "つづ(める)",
     group: "Keputusan & Ekonomi",
+    compositionType: "keisei",
+    phoneticBase: { symbol: "勺", reading: "ヤク" },
     radicals: [
-      { symbol: "糸", nameId: "Benang ikatan" },
-      { symbol: "勺", nameId: "Sendok pengikat" },
+      { symbol: "糸", nameId: "Benang ikatan", role: "semantic" },
+      { symbol: "勺", nameId: "Sendok (bunyi ヤク)", role: "phonetic" },
     ],
     mnemonic: "Benang (糸) yang mengikat dua orang menjadi sebuah janji.",
     examples: [
@@ -89,9 +95,10 @@ export const KANJI_N3_DATA: KanjiN5Item[] = [
     onyomi: "ソク",
     kunyomi: "たば",
     group: "Keputusan & Ekonomi",
+    compositionType: "kaii",
     radicals: [
-      { symbol: "木", nameId: "Kayu" },
-      { symbol: "口", nameId: "Tali pengikat" },
+      { symbol: "木", nameId: "Kayu", role: "semantic" },
+      { symbol: "口", nameId: "Tali pengikat", role: "semantic" },
     ],
     mnemonic: "Batang kayu (木) yang diikat melingkar di bagian tengahnya (口).",
     examples: [
@@ -118,6 +125,11 @@ export const GRAMMAR_N3_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Menyatakan usaha sadar dan berkelanjutan untuk melakukan atau menghindari suatu kebiasaan ('berusaha agar ...').",
     formula: "[Kata Kerja Kamus / Bentuk-ない] + ようにしています",
+    contextHook: "Dipakai saat bercerita tentang resolusi hidup sehat, kebiasaan belajar, atau usaha menjaga disiplin.",
+    compareNote: {
+      otherPattern: "〜ようになる",
+      differenceId: "ようにする = saya BERUSAHA membiasakan (usaha sadar). ようになる = akhirnya BISA/MENJADI terbiasa (perubahan keadaan).",
+    },
     examples: [
       {
         segments: [
@@ -200,6 +212,13 @@ export const GRAMMAR_N3_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun kalimat kebiasaan N3 berikut:",
+      indonesianHint: "Demi kesehatan, saya berusaha tidur lebih awal.",
+      tokens: ["けんこうのために", "はやく", "ねるように", "しています"],
+      starIndex: 2,
+      explanation: "ねます → bentuk kamus ねる + ようにしています.",
+    },
   },
   {
     id: "n3-kotoninaru",
@@ -208,6 +227,11 @@ export const GRAMMAR_N3_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Menyatakan keputusan yang datang dari luar diri pembicara (aturan perusahaan, sekolah, atau kesepakatan bersama), bukan keputusan pribadi.",
     formula: "[Kata Kerja Kamus / Bentuk-ない] + ことになりました",
+    contextHook: "Dipakai di lingkungan kerja/kampus saat mengumumkan mutasi, perubahan jadwal, atau aturan resmi.",
+    compareNote: {
+      otherPattern: "〜ことにする",
+      differenceId: "ことにする = keputusan pribadi ('Saya memutuskan...'). ことになる = keputusan dari luar/organisasi ('Diputuskan bahwa...').",
+    },
     examples: [
       {
         segments: [
@@ -288,6 +312,13 @@ export const GRAMMAR_N3_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun kalimat pengumuman resmi berikut:",
+      indonesianHint: "Diputuskan rapat minggu depan ditunda.",
+      tokens: ["らいしゅうの", "かいぎは", "えんきになる", "ことになりました"],
+      starIndex: 2,
+      explanation: "えんきになる (ditunda, bentuk kamus) + ことになりました.",
+    },
   },
   {
     id: "n3-teshimau",
@@ -296,6 +327,11 @@ export const GRAMMAR_N3_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Memiliki dua nuansa penting di N3: (1) melakukan sesuatu secara tuntas sampai habis, dan (2) penyesalan karena tidak sengaja/terlanjur terjadi.",
     formula: "[Kata Kerja Bentuk-て] + しまいました",
+    contextHook: "Sangat sering muncul di percakapan alami (bentuk santai: 〜ちゃう/じゃう) dan soal Choukai JLPT N3.",
+    compareNote: {
+      otherPattern: "〜ておく",
+      differenceId: "〜ておく = melakukan sesuatu sebagai PERSIAPAN sebelumnya. 〜てしまう = selesai TUNTAS atau TERLANJUR terjadi (penyesalan).",
+    },
     examples: [
       {
         segments: [
@@ -379,6 +415,13 @@ export const GRAMMAR_N3_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun kalimat penyesalan berikut:",
+      indonesianHint: "Saya terlanjur lupa payung di dalam kereta.",
+      tokens: ["でんしゃのなかに", "かさを", "わすれて", "しまいました"],
+      starIndex: 2,
+      explanation: "Lokasi (でんしゃのなかに) + objek (かさを) + bentuk-て (わすれて) + しまいました.",
+    },
   },
 ];
 

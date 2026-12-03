@@ -8,6 +8,11 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Digunakan untuk menyatakan identitas, sifat, atau status suatu topik secara sopan. Partikel は ditulis 'ha' tetapi selalu dibaca 'wa'.",
     formula: "[Subjek/Topik] + は + [Kata Benda/Sifat] + です",
+    contextHook: "Dipakai setiap kali memperkenalkan diri, menjelaskan benda, atau menyatakan fakta secara sopan.",
+    compareNote: {
+      otherPattern: "〜が (ga)",
+      differenceId: "は menandai topik umum kalimat ('Soal saya...'), sedangkan が menyorot subjek baru atau penekanan spesifik ('SIAPA yang datang?').",
+    },
     examples: [
       {
         segments: [
@@ -113,6 +118,13 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun kata acak berikut menjadi kalimat sopan yang tepat:",
+      indonesianHint: "Guru Tanaka adalah orang Jepang.",
+      tokens: ["たなかさんは", "にほんじんです", "。"],
+      starIndex: 1,
+      explanation: "Urutan kalimat sopan: [Topik + は] → [Predikat + です].",
+    },
   },
   {
     id: "g-wo-verb",
@@ -121,6 +133,11 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Partikel を (dibaca 'o') diletakkan setelah kata benda yang dikenai tindakan langsung oleh kata kerja bentuk sopan (〜ます).",
     formula: "[Objek] + を + [Kata Kerja ます]",
+    contextHook: "Dipakai saat melakukan aksi langsung ke suatu benda (makan roti, minum air, baca buku).",
+    compareNote: {
+      otherPattern: "〜が (ga)",
+      differenceId: "を dipakai bersama kata kerja aktif yang butuh objek (makan, minum, beli), sedangkan が dipakai untuk keberadaan (ある/いる) atau kesukaan (すき).",
+    },
     examples: [
       {
         segments: [
@@ -199,6 +216,13 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun potongan kata menjadi kalimat 'Setiap pagi saya minum kopi':",
+      indonesianHint: "Setiap pagi saya minum kopi.",
+      tokens: ["まいあさ", "コーヒーを", "のみます", "。"],
+      starIndex: 1,
+      explanation: "Keterangan waktu (まいあさ) di depan, lalu objek (コーヒーを), dan kata kerja selalu di akhir kalimat.",
+    },
   },
   {
     id: "g-he-ni-go",
@@ -207,6 +231,11 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Partikel へ (dibaca 'e') atau に digunakan setelah nama tempat untuk menunjukkan tujuan pergerakan seperti 行きます (pergi) atau 来ます (datang).",
     formula: "[Nama Tempat] + へ / に + 行きます / 来ます",
+    contextHook: "Dipakai saat menceritakan ke mana kamu pergi, datang, atau pulang ke rumah/negara asal.",
+    compareNote: {
+      otherPattern: "〜で (de)",
+      differenceId: "へ/に menunjuk arah tujuan perpindahan ('pergi KE stasiun'), sedangkan で menunjuk lokasi aktivitas ('makan DI stasiun').",
+    },
     examples: [
       {
         segments: [
@@ -285,6 +314,13 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun menjadi kalimat 'Saya pergi ke sekolah bersama teman':",
+      indonesianHint: "Pergi ke sekolah bersama teman.",
+      tokens: ["ともだちと", "がっこうへ", "いきます", "。"],
+      starIndex: 1,
+      explanation: "Pendamping (ともだちと) + tujuan (がっこうへ) + kata kerja gerak di akhir (いきます).",
+    },
   },
   {
     id: "g-de-place-tool",
@@ -293,6 +329,11 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Partikel で punya dua fungsi utama di N5: (1) tempat terjadinya suatu aksi/kegiatan, dan (2) alat atau kendaraan yang dipakai.",
     formula: "[Tempat Aksi / Kendaraan] + で + [Kata Kerja]",
+    contextHook: "Dipakai untuk menyebut lokasi tempat suatu kegiatan terjadi atau alat/transportasi yang dipakai.",
+    compareNote: {
+      otherPattern: "〜に (ni) untuk tempat",
+      differenceId: "Pakai で jika di tempat itu ada aksi aktif (belajar, makan, bekerja). Pakai に hanya jika menyatakan keberadaan pasif (ada di kelas: います/あります).",
+    },
     examples: [
       {
         segments: [
@@ -373,6 +414,13 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun menjadi 'Membaca koran di kafe naik kereta':",
+      indonesianHint: "Saya membaca koran di kafe.",
+      tokens: ["カフェで", "しんぶんを", "よみます", "。"],
+      starIndex: 1,
+      explanation: "Tempat aktivitas (カフェで) diikuti objek (しんぶんを) dan aksi (よみます).",
+    },
   },
   {
     id: "g-te-kudasai",
@@ -381,6 +429,11 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Mengubah kata kerja ke bentuk-て lalu ditambah ください digunakan untuk meminta seseorang melakukan sesuatu dengan sopan ('Tolong ...').",
     formula: "[Kata Kerja Bentuk-て] + ください",
+    contextHook: "Sangat berguna saat meminta tolong teman, guru, atau petugas dengan sopan.",
+    compareNote: {
+      otherPattern: "〜を ください",
+      differenceId: "Setelah kata benda pakai をください ('Tolong berikan kopi'). Setelah kata kerja wajib bentuk-て + ください ('Tolong tunggu').",
+    },
     examples: [
       {
         segments: [
@@ -457,6 +510,13 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun kalimat permintaan sopan berikut:",
+      indonesianHint: "Tolong tulis nama Anda di sini.",
+      tokens: ["ここに", "なまえを", "かいて", "ください"],
+      starIndex: 2,
+      explanation: "Lokasi (ここに) + objek (なまえを) + bentuk-て (かいて) + ください.",
+    },
   },
   {
     id: "g-mashita-masen",
@@ -465,6 +525,11 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
     summaryId:
       "Akhiran kata kerja sopan berubah menjadi 〜ません untuk menyangkal (tidak), dan 〜ました untuk menyatakan kejadian yang sudah selesai (lampau).",
     formula: "[Akar Kata Kerja] + ません (tidak) / ました (sudah)",
+    contextHook: "Dipakai untuk membedakan rencana/kebiasaan masa kini, penolakan, dan kegiatan yang sudah lewat.",
+    compareNote: {
+      otherPattern: "〜ませんでした",
+      differenceId: "ません = tidak (sekarang/akan datang). ませんでした = kemarin tidak melakukan (negatif lampau).",
+    },
     examples: [
       {
         segments: [
@@ -543,5 +608,12 @@ export const GRAMMAR_N5_DATA: GrammarN5Lesson[] = [
         ],
       },
     ],
+    scramble: {
+      promptId: "Susun kalimat lampau negatif berikut:",
+      indonesianHint: "Kemarin saya tidak menonton televisi.",
+      tokens: ["きのう", "テレビを", "みませんでした", "。"],
+      starIndex: 1,
+      explanation: "Waktu lampau (きのう) + objek (テレビを) + bentuk lampau negatif (みませんでした).",
+    },
   },
 ];

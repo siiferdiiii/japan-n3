@@ -9,7 +9,8 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "イチ / イツ",
     kunyomi: "ひと(つ)",
     group: "Angka & Waktu",
-    radicals: [{ symbol: "一", nameId: "Satu garis mendatar" }],
+    compositionType: "pictograph",
+    radicals: [{ symbol: "一", nameId: "Satu garis mendatar", role: "pictograph" }],
     mnemonic: "Satu garis lurus mendatar melambangkan angka satu.",
     examples: [
       { word: "一つ", reading: "ひとつ", meaning: "Satu buah" },
@@ -33,7 +34,8 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "ニ",
     kunyomi: "ふた(つ)",
     group: "Angka & Waktu",
-    radicals: [{ symbol: "二", nameId: "Dua garis sejajar" }],
+    compositionType: "pictograph",
+    radicals: [{ symbol: "二", nameId: "Dua garis sejajar", role: "pictograph" }],
     mnemonic: "Dua garis mendatar: garis atas lebih pendek, garis bawah lebih panjang.",
     examples: [
       { word: "二つ", reading: "ふたつ", meaning: "Dua buah" },
@@ -65,9 +67,10 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "サン",
     kunyomi: "みっ(つ)",
     group: "Angka & Waktu",
+    compositionType: "kaii",
     radicals: [
-      { symbol: "一", nameId: "Langit (atas)" },
-      { symbol: "二", nameId: "Manusia & Bumi" },
+      { symbol: "一", nameId: "Langit (atas)", role: "semantic" },
+      { symbol: "二", nameId: "Manusia & Bumi", role: "semantic" },
     ],
     mnemonic: "Tiga garis bertingkat: langit, manusia di tengah, dan bumi di bawah.",
     examples: [
@@ -108,7 +111,8 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "ニチ / ジツ",
     kunyomi: "ひ / か",
     group: "Angka & Waktu",
-    radicals: [{ symbol: "日", nameId: "Matahari" }],
+    compositionType: "pictograph",
+    radicals: [{ symbol: "日", nameId: "Matahari", role: "pictograph" }],
     mnemonic: "Bentuk kotak matahari yang disederhanakan dengan garis tengah.",
     examples: [
       { word: "日本", reading: "にほん", meaning: "Jepang" },
@@ -156,7 +160,8 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "ゲツ / ガツ",
     kunyomi: "つき",
     group: "Angka & Waktu",
-    radicals: [{ symbol: "月", nameId: "Bulan sabit" }],
+    compositionType: "pictograph",
+    radicals: [{ symbol: "月", nameId: "Bulan sabit", role: "pictograph" }],
     mnemonic: "Seperti bulan sabit yang berdiri dengan dua garis awan melintang.",
     examples: [
       { word: "月曜日", reading: "げつようび", meaning: "Hari Senin" },
@@ -207,7 +212,8 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "サン",
     kunyomi: "やま",
     group: "Alam & Tempat",
-    radicals: [{ symbol: "山", nameId: "Tiga puncak gunung" }],
+    compositionType: "pictograph",
+    radicals: [{ symbol: "山", nameId: "Tiga puncak gunung", role: "pictograph" }],
     mnemonic: "Tiga puncak gunung dengan puncak tengah paling tinggi.",
     examples: [
       { word: "富士山", reading: "ふじさん", meaning: "Gunung Fuji" },
@@ -247,7 +253,8 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "セン",
     kunyomi: "かわ",
     group: "Alam & Tempat",
-    radicals: [{ symbol: "川", nameId: "Aliran sungai" }],
+    compositionType: "pictograph",
+    radicals: [{ symbol: "川", nameId: "Aliran sungai", role: "pictograph" }],
     mnemonic: "Tiga aliran air sungai yang mengalir dari atas ke bawah.",
     examples: [
       { word: "川", reading: "かわ", meaning: "Sungai" },
@@ -287,7 +294,8 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "スイ",
     kunyomi: "みず",
     group: "Alam & Tempat",
-    radicals: [{ symbol: "水", nameId: "Percikan air" }],
+    compositionType: "pictograph",
+    radicals: [{ symbol: "水", nameId: "Percikan air", role: "pictograph" }],
     mnemonic: "Aliran sungai utama di tengah dengan percikan air di kiri dan kanan.",
     examples: [
       { word: "水", reading: "みず", meaning: "Air" },
@@ -337,7 +345,8 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "モク / ボク",
     kunyomi: "き / こ",
     group: "Alam & Tempat",
-    radicals: [{ symbol: "木", nameId: "Pohon" }],
+    compositionType: "pictograph",
+    radicals: [{ symbol: "木", nameId: "Pohon", role: "pictograph" }],
     mnemonic: "Batang pohon tegak dengan dahan mendatar dan dua akar ke bawah.",
     examples: [
       { word: "木", reading: "き", meaning: "Pohon" },
@@ -387,7 +396,8 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "ジン / ニン",
     kunyomi: "ひと",
     group: "Manusia & Aksi",
-    radicals: [{ symbol: "人", nameId: "Orang berjalan" }],
+    compositionType: "pictograph",
+    radicals: [{ symbol: "人", nameId: "Orang berjalan", role: "pictograph" }],
     mnemonic: "Dua kaki manusia yang sedang berjalan menyamping.",
     examples: [
       { word: "日本人", reading: "にほんじん", meaning: "Orang Jepang" },
@@ -419,9 +429,10 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "ダイ / タイ",
     kunyomi: "おお(きい)",
     group: "Manusia & Aksi",
+    compositionType: "kaii",
     radicals: [
-      { symbol: "一", nameId: "Tangan terentang" },
-      { symbol: "人", nameId: "Orang" },
+      { symbol: "一", nameId: "Tangan terentang", role: "semantic" },
+      { symbol: "人", nameId: "Orang", role: "semantic" },
     ],
     mnemonic: "Orang (人) merentangkan kedua tangan lebar-lebar untuk menunjukkan ukuran besar.",
     examples: [
@@ -462,9 +473,10 @@ export const KANJI_N5_DATA: KanjiN5Item[] = [
     onyomi: "ホン",
     kunyomi: "もと",
     group: "Manusia & Aksi",
+    compositionType: "kaii",
     radicals: [
-      { symbol: "木", nameId: "Pohon" },
-      { symbol: "一", nameId: "Garis pangkal" },
+      { symbol: "木", nameId: "Pohon", role: "semantic" },
+      { symbol: "一", nameId: "Garis pangkal", role: "semantic" },
     ],
     mnemonic: "Pohon (木) diberi tanda garis di pangkal akar—asal mula kertas buku.",
     examples: [

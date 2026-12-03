@@ -16,10 +16,10 @@ import {
 import { TIER_CONFIGS, UpperTierId } from "@/data/tiers";
 import { useApp } from "@/components/providers/AppProvider";
 import { FocusShell, MobileFrame } from "@/components/layout/MobileShell";
-import { KanaCanvas } from "@/components/canvas/KanaCanvas";
-import { ActionButton, AudioControls, JapaneseText } from "@/components/ui/Primitives";
-import { JlptSectionId, StrokePoint } from "@/types/learning";
-import { StrokeValidationResult, validateKanaStrokes } from "@/lib/stroke-validator";
+import { KanjiLegoView } from "@/components/kanji/KanjiLegoView";
+import { GrammarStudioView } from "@/components/grammar/GrammarStudioView";
+import { ActionButton, JapaneseText } from "@/components/ui/Primitives";
+import { JlptSectionId } from "@/types/learning";
 import { speakText, stopAllAudio } from "@/lib/audio";
 
 export function TierHubView({ tier }: { tier: UpperTierId }) {
@@ -63,10 +63,10 @@ export function TierHubView({ tier }: { tier: UpperTierId }) {
               </div>
               <div>
                 <div className="text-[15px] font-bold text-[var(--text-primary)]">
-                  1. Modul Kanji {tier.toUpperCase()} (Radikal + Canvas)
+                  1. Modul Kanji {tier.toUpperCase()} (Mode LEGO + Jukugo)
                 </div>
                 <p className="text-[13px] text-[var(--text-muted)] mt-1 leading-relaxed">
-                  Komponen radikal, mnemonic, kosakata majemuk & latihan goresan (
+                  Pola radikal, bunyi Keisei, mini-game rakit blok &amp; kuis kata majemuk (
                   {tierProg.kanjiMasteredIds.length}/{config.kanji.length} Kanji).
                 </p>
               </div>
@@ -137,12 +137,6 @@ export function TierHubView({ tier }: { tier: UpperTierId }) {
 export function TierKanjiView({ tier }: { tier: UpperTierId }) {
   const { state, hydrated, markTierKanjiMastered } = useApp();
   const config = TIER_CONFIGS[tier];
-  const [inSession, setInSession] = useState(false);
-  const [index, setIndex] = useState(0);
-  const [phase, setPhase] = useState<"study" | "write">("study");
-  const [strokes, setStrokes] = useState<StrokePoint[][]>([]);
-  const [resetSignal, setResetSignal] = useState(0);
-  const [checkResult, setCheckResult] = useState<StrokeValidationResult | null>(null);
 
   if (!hydrated) {
     return (
@@ -155,233 +149,15 @@ export function TierKanjiView({ tier }: { tier: UpperTierId }) {
   }
 
   const tierProg = tier === "n4" ? state.progress.tierN4 : state.progress.tierN3;
-  const mastered = new Set(tierProg.kanjiMasteredIds);
-
-  if (!inSession) {
-    return (
-      <MobileFrame>
-        <header className="px-5 pt-5 pb-3 flex items-center gap-3 border-b border-[var(--border-subtle)]">
-          <Link
-            href={config.basePath}
-            className="w-10 h-10 -ml-2 rounded-[12px] flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--bg-surface)]"
-            aria-label="Kembali"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-          <div>
-            <h1 className="text-[18px] font-bold text-[var(--text-primary)]">
-              Kanji {tier.toUpperCase()} — Radikal & Canvas
-            </h1>
-            <p className="text-[13px] text-[var(--text-muted)]">
-              {mastered.size}/{config.kanji.length} Kanji dipelajari
-            </p>
-          </div>
-        </header>
-
-        <main className="flex-1 px-5 py-5 space-y-4">
-          <ActionButton
-            onClick={() => {
-              setIndex(0);
-              setPhase("study");
-              setStrokes([]);
-              setCheckResult(null);
-              setInSession(true);
-            }}
-          >
-            Mulai Belajar Semua ({config.kanji.length} Kanji)
-          </ActionButton>
-
-          <div className="space-y-2.5">
-            {config.kanji.map((k, idx) => (
-              <button
-                key={k.id}
-                type="button"
-                onClick={() => {
-                  setIndex(idx);
-                  setPhase("study");
-                  setStrokes([]);
-                  setCheckResult(null);
-                  setInSession(true);
-                }}
-                className="w-full p-4 rounded-[14px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] flex items-center justify-between text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="font-jp text-[28px] font-bold text-[var(--text-primary)]">
-                    {k.char}
-                  </span>
-                  <div>
-                    <div className="text-[15px] font-bold text-[var(--text-primary)]">
-                      {k.meaningId}
-                    </div>
-                    <div className="text-[12px] text-[var(--text-muted)]">
-                      {k.examples.map((e) => e.word).join(" · ")}
-                    </div>
-                  </div>
-                </div>
-                {mastered.has(k.id) ? (
-                  <CheckCircle2 className="w-5 h-5 text-[var(--success)] shrink-0" />
-                ) : null}
-              </button>
-            ))}
-          </div>
-        </main>
-      </MobileFrame>
-    );
-  }
-
-  const kanji = config.kanji[index];
-
-  const handleCheckStroke = () => {
-    const res = validateKanaStrokes(strokes, kanji.strokes, false);
-    setCheckResult(res);
-    if (res.passed) {
-      markTierKanjiMastered(tier, kanji.id);
-      speakText(kanji.examples[0]?.reading ?? kanji.char, { lang: "ja-JP", rate: 0.95 });
-    }
-  };
-
-  const handleNext = () => {
-    if (index + 1 < config.kanji.length) {
-      setIndex(index + 1);
-      setPhase("study");
-      setStrokes([]);
-      setCheckResult(null);
-      setResetSignal((s) => s + 1);
-    } else {
-      setInSession(false);
-    }
-  };
 
   return (
-    <FocusShell
-      onCloseClick={() => setInSession(false)}
-      progressPercent={((index + (phase === "write" ? 0.5 : 0)) / config.kanji.length) * 100}
-      counterLabel={`${index + 1}/${config.kanji.length}`}
-      centerStage={
-        phase === "study" ? (
-          <div className="p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center space-y-4">
-            <div>
-              <div className="font-jp text-[64px] leading-none font-bold text-[var(--text-primary)]">
-                {kanji.char}
-              </div>
-              <div className="text-[20px] font-bold text-[var(--accent)] mt-2">
-                {kanji.meaningId}
-              </div>
-              <div className="text-[12px] text-[var(--text-muted)] mt-1">
-                On: {kanji.onyomi} · Kun: {kanji.kunyomi}
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-[var(--border-subtle)] text-left space-y-2">
-              <div className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Radikal & Mnemonic
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {kanji.radicals.map((rad, rIdx) => (
-                  <span
-                    key={rIdx}
-                    className="px-2.5 py-1 rounded-[8px] bg-[var(--bg-surface)] text-[12px] font-medium"
-                  >
-                    <span className="font-jp font-bold mr-1">{rad.symbol}</span>
-                    {rad.nameId}
-                  </span>
-                ))}
-              </div>
-              <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
-                {kanji.mnemonic}
-              </p>
-            </div>
-
-            <div className="pt-3 border-t border-[var(--border-subtle)] text-left space-y-2">
-              {kanji.examples.map((ex, eIdx) => (
-                <button
-                  key={eIdx}
-                  type="button"
-                  onClick={() => speakText(ex.reading, { lang: "ja-JP", rate: 0.95 })}
-                  className="w-full px-3 py-2 rounded-[10px] bg-[var(--bg-surface)] flex items-center justify-between cursor-pointer"
-                >
-                  <div>
-                    <span className="font-jp text-[16px] font-bold">{ex.word}</span>
-                    <span className="text-[13px] text-[var(--text-muted)] ml-2">
-                      ({ex.reading}) — {ex.meaning}
-                    </span>
-                  </div>
-                  <Volume2 className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center">
-            <div className="text-center mb-3">
-              <div className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Latihan Tulis Kanji ({kanji.meaningId})
-              </div>
-              <div className="font-jp text-[42px] font-bold text-[var(--text-primary)]">
-                {kanji.char}
-              </div>
-            </div>
-            <KanaCanvas
-              key={`${kanji.id}-${resetSignal}`}
-              strokesGuide={kanji.strokes}
-              showGuideDefault={true}
-              allowHint={true}
-              onStrokesChange={(next) => {
-                setStrokes(next);
-                if (checkResult && !checkResult.passed) setCheckResult(null);
-              }}
-            />
-          </div>
-        )
-      }
-      thumbZone={
-        phase === "study" ? (
-          <ActionButton
-            onClick={() => {
-              setPhase("write");
-              setStrokes([]);
-              setCheckResult(null);
-              setResetSignal((s) => s + 1);
-            }}
-          >
-            Lanjut Latihan Tulis Kanji
-          </ActionButton>
-        ) : (
-          <div className="space-y-3">
-            {checkResult ? (
-              <div
-                className={`p-3 rounded-[12px] text-[13px] font-medium ${
-                  checkResult.passed
-                    ? "bg-[var(--success-bg)] text-[var(--success)]"
-                    : "bg-[var(--error-bg)] text-[var(--error)]"
-                }`}
-              >
-                {checkResult.feedback}
-              </div>
-            ) : null}
-
-            {!checkResult ? (
-              <ActionButton onClick={handleCheckStroke} disabled={strokes.length === 0}>
-                Periksa Goresan Kanji
-              </ActionButton>
-            ) : checkResult.passed ? (
-              <ActionButton variant="success" onClick={handleNext}>
-                {index + 1 < config.kanji.length ? "Kanji Berikutnya" : "Selesai Modul"}
-              </ActionButton>
-            ) : (
-              <ActionButton
-                variant="secondary"
-                onClick={() => {
-                  setCheckResult(null);
-                  setResetSignal((s) => s + 1);
-                }}
-              >
-                Coba Tulis Ulang
-              </ActionButton>
-            )}
-          </div>
-        )
-      }
+    <KanjiLegoView
+      tier={tier}
+      title={`Kanji ${tier.toUpperCase()} — Mode LEGO`}
+      backHref={config.basePath}
+      items={config.kanji}
+      masteredIds={tierProg.kanjiMasteredIds}
+      onMarkMastered={(kanjiId) => markTierKanjiMastered(tier, kanjiId)}
     />
   );
 }
@@ -389,11 +165,6 @@ export function TierKanjiView({ tier }: { tier: UpperTierId }) {
 export function TierGrammarView({ tier }: { tier: UpperTierId }) {
   const { state, hydrated, markTierGrammarCompleted } = useApp();
   const config = TIER_CONFIGS[tier];
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [step, setStep] = useState<"explain" | "quiz">("explain");
-  const [selectedOpt, setSelectedOpt] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
-  const [quizIdx, setQuizIdx] = useState(0);
 
   if (!hydrated) {
     return (
@@ -406,226 +177,14 @@ export function TierGrammarView({ tier }: { tier: UpperTierId }) {
   }
 
   const tierProg = tier === "n4" ? state.progress.tierN4 : state.progress.tierN3;
-  const completedSet = new Set(tierProg.grammarCompletedIds);
-  const activeLesson = config.grammar.find((g) => g.id === activeId) ?? null;
-
-  if (!activeLesson) {
-    return (
-      <MobileFrame>
-        <header className="px-5 pt-5 pb-3 flex items-center gap-3 border-b border-[var(--border-subtle)]">
-          <Link
-            href={config.basePath}
-            className="w-10 h-10 -ml-2 rounded-[12px] flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--bg-surface)]"
-            aria-label="Kembali"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-          <div>
-            <h1 className="text-[18px] font-bold text-[var(--text-primary)]">
-              Tata Bahasa (Bunpou {tier.toUpperCase()})
-            </h1>
-            <p className="text-[13px] text-[var(--text-muted)]">
-              {completedSet.size}/{config.grammar.length} pola selesai
-            </p>
-          </div>
-        </header>
-
-        <main className="flex-1 px-5 py-5 space-y-3">
-          {config.grammar.map((lesson) => (
-            <button
-              key={lesson.id}
-              type="button"
-              onClick={() => {
-                setActiveId(lesson.id);
-                setStep("explain");
-                setQuizIdx(0);
-                setSelectedOpt(null);
-                setSubmitted(false);
-              }}
-              className="w-full p-4 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-left flex items-center justify-between gap-3 cursor-pointer"
-            >
-              <div>
-                <div className="font-jp text-[17px] font-bold text-[var(--accent)]">
-                  {lesson.pattern}
-                </div>
-                <div className="text-[14px] font-semibold text-[var(--text-primary)] mt-0.5">
-                  {lesson.titleId}
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                  {lesson.quizzes.length} soal latihan
-                </div>
-              </div>
-              {completedSet.has(lesson.id) ? (
-                <CheckCircle2 className="w-5 h-5 text-[var(--success)] shrink-0" />
-              ) : null}
-            </button>
-          ))}
-        </main>
-      </MobileFrame>
-    );
-  }
-
-  const totalSteps = 1 + activeLesson.quizzes.length;
-  const currentStep = step === "explain" ? 1 : 2 + quizIdx;
-  const quiz = activeLesson.quizzes[quizIdx] ?? activeLesson.quizzes[0];
-  const isLastQuiz = quizIdx + 1 >= activeLesson.quizzes.length;
-  const selectedObj = quiz.options.find((o) => o.id === selectedOpt);
 
   return (
-    <FocusShell
-      onCloseClick={() => setActiveId(null)}
-      progressPercent={(currentStep / totalSteps) * 100}
-      counterLabel={`${currentStep}/${totalSteps}`}
-      centerStage={
-        step === "explain" ? (
-          <div className="space-y-4">
-            <div className="p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3">
-              <div className="font-jp text-[24px] font-bold text-[var(--accent)]">
-                {activeLesson.pattern}
-              </div>
-              <h2 className="text-[17px] font-bold text-[var(--text-primary)]">
-                {activeLesson.titleId}
-              </h2>
-              <p className="text-[14px] text-[var(--text-muted)] leading-relaxed">
-                {activeLesson.summaryId}
-              </p>
-              <div className="p-3 rounded-[10px] bg-[var(--bg-surface)] text-[13px] font-semibold">
-                Rumus: {activeLesson.formula}
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              {activeLesson.examples.map((ex, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 rounded-[14px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2"
-                >
-                  <JapaneseText
-                    segments={ex.segments}
-                    showFurigana={true}
-                    className="text-[19px] font-medium block"
-                  />
-                  <p className="text-[13px] text-[var(--text-muted)]">
-                    {ex.romaji} — {ex.indonesian}
-                  </p>
-                  <div className="pt-1 flex justify-start">
-                    <AudioControls japaneseText={ex.plainJp} compact />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-5">
-            <div className="p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center">
-              <div className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Latihan Pola {activeLesson.pattern}
-              </div>
-              <p className="text-[14px] text-[var(--text-muted)] mt-2">{quiz.prompt}</p>
-              <div className="font-jp text-[20px] font-bold text-[var(--text-primary)] mt-4">
-                {quiz.beforeBlank}
-                <span className="inline-block min-w-[48px] border-b-2 border-[var(--accent)] text-[var(--accent)] px-1">
-                  {selectedObj ? selectedObj.label.split(" ")[0] : "____"}
-                </span>
-                {quiz.afterBlank}
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              {quiz.options.map((opt) => {
-                const isSelected = selectedOpt === opt.id;
-                let style =
-                  "bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)]";
-                if (submitted) {
-                  if (opt.isCorrect) {
-                    style = "bg-[var(--success-bg)] border-[var(--success)] text-[var(--success)]";
-                  } else if (isSelected) {
-                    style = "bg-[var(--error-bg)] border-[var(--error)] text-[var(--error)]";
-                  }
-                } else if (isSelected) {
-                  style = "bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]";
-                }
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={submitted}
-                    onClick={() => setSelectedOpt(opt.id)}
-                    className={`w-full min-h-[50px] px-4 py-3 rounded-[12px] border text-left font-jp text-[15px] font-semibold cursor-pointer ${style}`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )
-      }
-      thumbZone={
-        step === "explain" ? (
-          <ActionButton onClick={() => setStep("quiz")}>Uji Pemahaman Pola</ActionButton>
-        ) : (
-          <div className="space-y-3">
-            {submitted && selectedObj ? (
-              <div
-                className={`p-3 rounded-[12px] text-[13px] font-medium ${
-                  selectedObj.isCorrect
-                    ? "bg-[var(--success-bg)] text-[var(--success)]"
-                    : "bg-[var(--error-bg)] text-[var(--error)]"
-                }`}
-              >
-                {selectedObj.explanation}
-              </div>
-            ) : null}
-
-            {!submitted ? (
-              <ActionButton
-                onClick={() => {
-                  setSubmitted(true);
-                  if (selectedObj?.isCorrect) {
-                    if (isLastQuiz) {
-                      markTierGrammarCompleted(tier, activeLesson.id);
-                    }
-                    speakText(
-                      `${quiz.beforeBlank}${selectedObj.label.split(" ")[0]}${quiz.afterBlank}`,
-                      { lang: "ja-JP", rate: 0.95 }
-                    );
-                  }
-                }}
-                disabled={!selectedOpt}
-              >
-                Cek Jawaban
-              </ActionButton>
-            ) : selectedObj?.isCorrect ? (
-              isLastQuiz ? (
-                <ActionButton variant="success" onClick={() => setActiveId(null)}>
-                  Selesai Pola Ini
-                </ActionButton>
-              ) : (
-                <ActionButton
-                  onClick={() => {
-                    setQuizIdx((q) => q + 1);
-                    setSelectedOpt(null);
-                    setSubmitted(false);
-                  }}
-                >
-                  Soal Berikutnya ({quizIdx + 2}/{activeLesson.quizzes.length})
-                </ActionButton>
-              )
-            ) : (
-              <ActionButton
-                variant="secondary"
-                onClick={() => {
-                  setSelectedOpt(null);
-                  setSubmitted(false);
-                }}
-              >
-                Coba Pilih Lagi
-              </ActionButton>
-            )}
-          </div>
-        )
-      }
+    <GrammarStudioView
+      title={`Tata Bahasa (Bunpou ${tier.toUpperCase()})`}
+      backHref={config.basePath}
+      lessons={config.grammar}
+      completedIds={tierProg.grammarCompletedIds}
+      onMarkCompleted={(lessonId) => markTierGrammarCompleted(tier, lessonId)}
     />
   );
 }
@@ -637,7 +196,7 @@ function formatTimer(sec: number): string {
 }
 
 export function TierExamView({ tier }: { tier: UpperTierId }) {
-  const { hydrated, recordTierExamResult } = useApp();
+  const { hydrated, recordTierExamResult, recordMistakes, resolveMistake } = useApp();
   const config = TIER_CONFIGS[tier];
   const [phase, setPhase] = useState<"briefing" | "active" | "report">("briefing");
   const [sectionIdx, setSectionIdx] = useState(0);
@@ -663,10 +222,23 @@ export function TierExamView({ tier }: { tier: UpperTierId }) {
       }).length;
       const overallPct = Math.round((totalCorrect / config.examQuestions.length) * 100);
       const passed = overallPct >= 60;
+      const wrongIds: string[] = [];
+      for (const q of config.examQuestions) {
+        const chosen = finalAnswers[q.id];
+        const isRight = q.options.some((o) => o.id === chosen && o.isCorrect);
+        if (isRight) {
+          resolveMistake(q.id);
+        } else {
+          wrongIds.push(q.id);
+        }
+      }
+      if (wrongIds.length > 0) {
+        recordMistakes(wrongIds);
+      }
       recordTierExamResult(tier, overallPct, passed);
       setPhase("report");
     },
-    [config.examQuestions, recordTierExamResult, tier]
+    [config.examQuestions, recordTierExamResult, recordMistakes, resolveMistake, tier]
   );
 
   const advanceSectionOrFinish = useCallback(
