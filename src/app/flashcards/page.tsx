@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { CheckCircle2, Circle, Layers, Search, Trash2, Volume2, X } from "lucide-react";
+import { CheckCircle2, Circle, Layers, RotateCw, Search, Trash2, Volume2, X } from "lucide-react";
 import { VOCAB_CARDS } from "@/data/vocab";
 import { useApp } from "@/components/providers/AppProvider";
 import { ExploreShell, FocusShell, MobileFrame } from "@/components/layout/MobileShell";
@@ -163,6 +163,8 @@ export default function FlashcardsPage() {
     const card = sessionCards[index];
     const existingRecord = state.srs[card.id];
     const isMemorized = memorizedSet.has(card.id);
+    const frontKanaText = card.reading.trim() || card.japanese;
+    const hasSeparateKanji = card.japanese.trim() !== frontKanaText;
 
     const handleRate = (rating: SrsRating) => {
       reviewCard(card.id, rating);
@@ -180,107 +182,153 @@ export default function FlashcardsPage() {
         progressPercent={((index + (flipped ? 0.5 : 0)) / sessionCards.length) * 100}
         counterLabel={`${index + 1}/${sessionCards.length}`}
         centerStage={
-          <div className="flex flex-col items-center">
+          <div style={{ perspective: "1200px" }} className="w-full">
             <motion.div
-              key={`${card.id}-${flipped ? "back" : "front"}`}
-              initial={{ opacity: 0.5, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.18 }}
-              onClick={() => setFlipped(true)}
+              key={card.id}
+              initial={false}
+              animate={{ rotateY: flipped ? 180 : 0 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              style={{ transformStyle: "preserve-3d" }}
+              onClick={() => setFlipped((prev) => !prev)}
               role="button"
               tabIndex={0}
+              aria-label={
+                flipped
+                  ? "Kartu belakang: ketuk untuk putar ke sisi depan"
+                  : "Kartu depan: ketuk untuk putar dan lihat Kanji serta arti"
+              }
               onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") setFlipped(true);
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setFlipped((prev) => !prev);
+                }
               }}
-              className="w-full min-h-[320px] p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex flex-col justify-between text-center cursor-pointer select-none"
+              className="grid w-full cursor-pointer select-none"
             >
-              {/* Top Row inside Card: Level/Category + Tandai Sudah Dihafal */}
+              {/* SISI DEPAN: Hanya Hiragana / Katakana tanpa Kanji */}
               <div
-                className="w-full flex items-center justify-between gap-2"
-                onClick={(e) => e.stopPropagation()}
+                style={{ backfaceVisibility: "hidden" }}
+                className="col-start-1 row-start-1 w-full min-h-[340px] p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex flex-col justify-between text-center"
               >
-                <span className="px-2.5 py-1 rounded-[8px] bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--text-muted)]">
-                  {LEVEL_LABELS[card.level ?? "dasar"] ?? "Dasar"}
-                  {card.category ? ` · ${card.category}` : ""}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => toggleMemorizedVocab(card.id)}
-                  className={`h-8 px-2.5 rounded-[8px] border text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                    isMemorized
-                      ? "bg-[var(--success-bg)] border-[var(--success)]/40 text-[var(--success)]"
-                      : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {isMemorized ? (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <Circle className="w-3.5 h-3.5" />
-                  )}
-                  <span>{isMemorized ? "Sudah Dihafal" : "Tandai Dihafal"}</span>
-                </button>
-              </div>
-
-              {/* Center Focal Object */}
-              <div className="my-auto py-4">
-                <div
-                  className={`font-jp font-bold text-[var(--text-primary)] ${
-                    card.japanese.length > 8
-                      ? "text-[24px] leading-relaxed"
-                      : "text-[52px] leading-tight"
-                  }`}
-                >
-                  {card.japanese}
+                <div className="w-full flex items-center justify-between gap-2">
+                  <span className="px-2.5 py-1 rounded-[8px] bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--text-muted)]">
+                    {LEVEL_LABELS[card.level ?? "dasar"] ?? "Dasar"}
+                    {card.category ? ` · ${card.category}` : ""}
+                  </span>
+                  <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                    Sisi Depan
+                  </span>
                 </div>
 
-                <div className="mt-4" onClick={(e) => e.stopPropagation()}>
-                  <AudioControls japaneseText={card.reading} compact />
-                </div>
-
-                {!flipped ? (
-                  <p className="text-[13px] text-[var(--text-muted)] mt-6">
-                    Ketuk kartu untuk melihat arti & contoh
-                  </p>
-                ) : (
-                  <div className="w-full mt-5 pt-4 border-t border-[var(--border-subtle)] space-y-2 text-center">
-                    <div className="text-[16px] font-semibold text-[var(--accent)]">
-                      {card.reading}
-                      {card.romaji ? ` · ${card.romaji}` : ""}
-                    </div>
-                    <div className="text-[20px] font-bold text-[var(--text-primary)]">
-                      {card.indonesian}
-                    </div>
-                    <div className="text-[12px] text-[var(--text-muted)]">
-                      {card.partOfSpeech}
-                    </div>
-                    {card.kanjiNote ? (
-                      <p className="text-[13px] text-[var(--text-muted)] pt-1 leading-relaxed">
-                        {card.kanjiNote}
-                      </p>
-                    ) : null}
-                    {card.exampleJp ? (
-                      <div className="pt-2 text-[13px]">
-                        <p className="font-jp text-[var(--text-primary)]">{card.exampleJp}</p>
-                        <p className="text-[var(--text-muted)] mt-0.5">{card.exampleId}</p>
-                      </div>
-                    ) : (
-                      <p className="text-[12px] text-[var(--text-muted)] pt-2">
-                        Ketuk tombol audio untuk melatih pelafalan.
-                      </p>
-                    )}
+                <div className="my-auto py-8">
+                  <div
+                    className={`font-jp font-bold text-[var(--text-primary)] ${
+                      frontKanaText.length > 8
+                        ? "text-[26px] leading-relaxed"
+                        : "text-[52px] leading-tight"
+                    }`}
+                  >
+                    {frontKanaText}
                   </div>
-                )}
+                </div>
+
+                <div className="inline-flex items-center justify-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)]">
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>Ketuk kartu untuk membalik &amp; lihat informasi</span>
+                </div>
               </div>
 
-              <div className="h-1" />
+              {/* SISI BELAKANG: Kanji, Bacaan, Arti, Catatan, Contoh & Audio */}
+              <div
+                style={{
+                  backfaceVisibility: "hidden",
+                  transform: "rotateY(180deg)",
+                }}
+                className="col-start-1 row-start-1 w-full min-h-[340px] p-5 rounded-[16px] bg-[var(--bg-elevated)] border border-[var(--accent)]/40 flex flex-col justify-between text-center"
+              >
+                <div
+                  className="w-full flex items-center justify-between gap-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <span className="px-2.5 py-1 rounded-[8px] bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--text-muted)]">
+                    {LEVEL_LABELS[card.level ?? "dasar"] ?? "Dasar"}
+                    {card.category ? ` · ${card.category}` : ""}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => toggleMemorizedVocab(card.id)}
+                    className={`h-8 px-2.5 rounded-[8px] border text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      isMemorized
+                        ? "bg-[var(--success-bg)] border-[var(--success)]/40 text-[var(--success)]"
+                        : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {isMemorized ? (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <Circle className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isMemorized ? "Sudah Dihafal" : "Tandai Dihafal"}</span>
+                  </button>
+                </div>
+
+                <div className="my-auto py-3 space-y-2.5">
+                  {hasSeparateKanji ? (
+                    <div
+                      className={`font-jp font-bold text-[var(--text-primary)] ${
+                        card.japanese.length > 8
+                          ? "text-[22px] leading-relaxed"
+                          : "text-[40px] leading-tight"
+                      }`}
+                    >
+                      {card.japanese}
+                    </div>
+                  ) : null}
+
+                  <div className="text-[16px] font-semibold text-[var(--accent)]">
+                    {card.reading}
+                    {card.romaji ? ` · ${card.romaji}` : ""}
+                  </div>
+
+                  <div className="text-[20px] font-bold text-[var(--text-primary)]">
+                    {card.indonesian}
+                  </div>
+
+                  <div className="text-[12px] text-[var(--text-muted)]">
+                    {card.partOfSpeech}
+                  </div>
+
+                  {card.kanjiNote ? (
+                    <p className="text-[12px] text-[var(--text-muted)] pt-1 leading-relaxed">
+                      {card.kanjiNote}
+                    </p>
+                  ) : null}
+
+                  {card.exampleJp ? (
+                    <div className="pt-2 border-t border-[var(--border-subtle)] text-[13px]">
+                      <p className="font-jp text-[var(--text-primary)]">{card.exampleJp}</p>
+                      <p className="text-[var(--text-muted)] mt-0.5">{card.exampleId}</p>
+                    </div>
+                  ) : null}
+
+                  <div className="pt-1 flex justify-center" onClick={(e) => e.stopPropagation()}>
+                    <AudioControls japaneseText={card.reading || card.japanese} compact />
+                  </div>
+                </div>
+
+                <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                  <RotateCw className="w-3 h-3" />
+                  <span>Ketuk kartu untuk putar ke sisi depan</span>
+                </div>
+              </div>
             </motion.div>
           </div>
         }
         thumbZone={
           !flipped ? (
             <ActionButton onClick={() => setFlipped(true)}>
-              Buka Arti Kartu
+              Balik Kartu &amp; Lihat Informasi
             </ActionButton>
           ) : (
             <div className="grid grid-cols-4 gap-2">
