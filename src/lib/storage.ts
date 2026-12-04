@@ -48,7 +48,21 @@ export const INITIAL_APP_STATE: AppState = {
 };
 
 export function todayDateKey(): string {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function parseDateKeyUtcMs(dateKey: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec((dateKey || "").trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const ms = Date.UTC(year, month - 1, day);
+  return Number.isFinite(ms) ? ms : null;
 }
 
 /**
@@ -119,17 +133,32 @@ export function createProfileState(
 export function updateStreakIfNeeded(state: AppState): AppState {
   if (!state.profile) return state;
   const today = todayDateKey();
+  const currentMs = parseDateKeyUtcMs(today);
+  const lastMs = parseDateKeyUtcMs(state.profile.lastActiveDate);
+
   if (state.profile.lastActiveDate === today) return state;
 
-  const last = new Date(state.profile.lastActiveDate);
-  const current = new Date(today);
-  const diffDays = Math.round((current.getTime() - last.getTime()) / (1000 * 60 * 60 * 24));
+  if (lastMs !== null && currentMs !== null) {
+    const diffDays = Math.round((currentMs - lastMs) / (1000 * 60 * 60 * 24));
+    // Guard against clock skew or timezone differences where lastActiveDate is ahead of today
+    if (diffDays <= 0) return state;
+
+    const currentStreak = Math.max(1, Number.isFinite(state.profile.streak) ? state.profile.streak : 1);
+    return {
+      ...state,
+      profile: {
+        ...state.profile,
+        streak: diffDays === 1 ? currentStreak + 1 : 1,
+        lastActiveDate: today,
+      },
+    };
+  }
 
   return {
     ...state,
     profile: {
       ...state.profile,
-      streak: diffDays === 1 ? state.profile.streak + 1 : 1,
+      streak: 1,
       lastActiveDate: today,
     },
   };

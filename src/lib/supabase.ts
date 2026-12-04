@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { DEFAULT_PROGRESS, INITIAL_APP_STATE } from "@/lib/storage";
+import { DEFAULT_PROGRESS, INITIAL_APP_STATE, updateStreakIfNeeded } from "@/lib/storage";
 import type {
   AppState,
   SrsRecord,
@@ -283,14 +283,29 @@ function uniqueStrings(a: string[], b: string[]): string[] {
 }
 
 export function mergeAppStates(localState: AppState, cloudState: AppState): AppState {
-  const baseProfile = cloudState.profile ?? localState.profile;
+  // Advance/reset both local and cloud streaks to today before merging so
+  // an older cloud lastActiveDate never re-triggers an increment on refresh.
+  const normalizedLocal = updateStreakIfNeeded(localState);
+  const normalizedCloud = updateStreakIfNeeded(cloudState);
+  const localProfile = normalizedLocal.profile;
+  const cloudProfile = normalizedCloud.profile;
+  const baseProfile = cloudProfile ?? localProfile;
+
+  const latestDate =
+    localProfile && cloudProfile
+      ? localProfile.lastActiveDate >= cloudProfile.lastActiveDate
+        ? localProfile.lastActiveDate
+        : cloudProfile.lastActiveDate
+      : (baseProfile?.lastActiveDate ?? "");
+
   const profile = baseProfile
     ? {
         ...baseProfile,
         streak: Math.max(
-          localState.profile?.streak ?? 1,
-          cloudState.profile?.streak ?? 1,
+          localProfile?.streak ?? 1,
+          cloudProfile?.streak ?? 1,
         ),
+        lastActiveDate: latestDate,
       }
     : null;
 

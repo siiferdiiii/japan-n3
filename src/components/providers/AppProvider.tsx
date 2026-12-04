@@ -201,8 +201,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           local.profile ? mergeAppStates(local, remote.state) : remote.state
         );
         setStoreSnapshot(next);
-        setSyncStatus("synced");
-        setSyncError(null);
+
+        const streakOrDateChanged =
+          Boolean(next.profile) &&
+          (next.profile?.streak !== remote.state.profile?.streak ||
+            next.profile?.lastActiveDate !== remote.state.profile?.lastActiveDate);
+
+        if (streakOrDateChanged) {
+          await pushStateToCloud(userId, next);
+        } else {
+          setSyncStatus("synced");
+          setSyncError(null);
+        }
       } else {
         const metaName =
           typeof metadata?.name === "string" && metadata.name.trim()
