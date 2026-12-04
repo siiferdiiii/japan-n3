@@ -886,6 +886,7 @@ export function KanjiLegoView({
               <ActionButton
                 variant="secondary"
                 onClick={() => {
+                  setStrokes([]);
                   setCheckResult(null);
                   setResetSignal((s) => s + 1);
                 }}

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { parseAndScaleKanjiVgPath } from "./svg-stroke-utils.mjs";
 
 const N5_KANJI_CHARS = [
   // Angka & Waktu (23)
@@ -55,112 +56,18 @@ const N4_KANJI_CHARS = [
   "注", "合", "用", "全", "有", "無",
 ];
 
-const SCALE = 100 / 109;
-
-function scaleSvgPathD(d) {
-  return d.replace(/-?\d+(\.\d+)?/g, (num) => {
-    const scaled = parseFloat(num) * SCALE;
-    return Number(scaled.toFixed(1)).toString();
-  });
-}
-
-function cubicPoint(p0, p1, p2, p3, t) {
-  const mt = 1 - t;
-  const x =
-    mt * mt * mt * p0.x +
-    3 * mt * mt * t * p1.x +
-    3 * mt * t * t * p2.x +
-    t * t * t * p3.x;
-  const y =
-    mt * mt * mt * p0.y +
-    3 * mt * mt * t * p1.y +
-    3 * mt * t * t * p2.y +
-    t * t * t * p3.y;
-  return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
-}
-
-function sampleScaledPath(scaledD) {
-  const tokens = scaledD.match(/[a-zA-Z]|-?\d+(\.\d+)?/g) ?? [];
-  const points = [];
-  let idx = 0;
-  let cur = { x: 0, y: 0 };
-  let lastC2 = null;
-  let cmd = "";
-
-  const nextNum = () => parseFloat(tokens[idx++]);
-
-  while (idx < tokens.length) {
-    if (/^[a-zA-Z]$/.test(tokens[idx])) {
-      cmd = tokens[idx++];
-    }
-
-    if (cmd === "M" || cmd === "m") {
-      const x = nextNum();
-      const y = nextNum();
-      cur = cmd === "m" ? { x: cur.x + x, y: cur.y + y } : { x, y };
-      points.push({ x: Number(cur.x.toFixed(1)), y: Number(cur.y.toFixed(1)) });
-      cmd = cmd === "m" ? "l" : "L";
-      lastC2 = null;
-    } else if (cmd === "L" || cmd === "l") {
-      const x = nextNum();
-      const y = nextNum();
-      const target = cmd === "l" ? { x: cur.x + x, y: cur.y + y } : { x, y };
-      const mid = {
-        x: Number(((cur.x + target.x) / 2).toFixed(1)),
-        y: Number(((cur.y + target.y) / 2).toFixed(1)),
-      };
-      points.push(mid, { x: Number(target.x.toFixed(1)), y: Number(target.y.toFixed(1)) });
-      cur = target;
-      lastC2 = null;
-    } else if (cmd === "H" || cmd === "h") {
-      const x = nextNum();
-      const target = { x: cmd === "h" ? cur.x + x : x, y: cur.y };
-      points.push({ x: Number(target.x.toFixed(1)), y: Number(target.y.toFixed(1)) });
-      cur = target;
-      lastC2 = null;
-    } else if (cmd === "V" || cmd === "v") {
-      const y = nextNum();
-      const target = { x: cur.x, y: cmd === "v" ? cur.y + y : y };
-      points.push({ x: Number(target.x.toFixed(1)), y: Number(target.y.toFixed(1)) });
-      cur = target;
-      lastC2 = null;
-    } else if (cmd === "C" || cmd === "c") {
-      const x1 = nextNum();
-      const y1 = nextNum();
-      const x2 = nextNum();
-      const y2 = nextNum();
-      const x = nextNum();
-      const y = nextNum();
-      const p1 = cmd === "c" ? { x: cur.x + x1, y: cur.y + y1 } : { x: x1, y: y1 };
-      const p2 = cmd === "c" ? { x: cur.x + x2, y: cur.y + y2 } : { x: x2, y: y2 };
-      const p3 = cmd === "c" ? { x: cur.x + x, y: cur.y + y } : { x, y };
-      for (const t of [0.33, 0.66, 1]) {
-        points.push(cubicPoint(cur, p1, p2, p3, t));
-      }
-      cur = p3;
-      lastC2 = p2;
-    } else if (cmd === "S" || cmd === "s") {
-      const x2 = nextNum();
-      const y2 = nextNum();
-      const x = nextNum();
-      const y = nextNum();
-      const p1 = lastC2
-        ? { x: 2 * cur.x - lastC2.x, y: 2 * cur.y - lastC2.y }
-        : { ...cur };
-      const p2 = cmd === "s" ? { x: cur.x + x2, y: cur.y + y2 } : { x: x2, y: y2 };
-      const p3 = cmd === "s" ? { x: cur.x + x, y: cur.y + y } : { x, y };
-      for (const t of [0.33, 0.66, 1]) {
-        points.push(cubicPoint(cur, p1, p2, p3, t));
-      }
-      cur = p3;
-      lastC2 = p2;
-    } else {
-      idx++;
-    }
-  }
-
-  return points;
-}
+const N3_KANJI_CHARS = [
+  ..."決定約束政治法律権義務責任規則制許可禁認証査判断選挙議案条件守警察罪税",
+  ..."経済財資費収支払預貯価値格額算勘商貿易輸営職給労企課係担当株券富貧損得印刷誌",
+  ..."情報伝連絡告呼叫笑泣怒悲喜感想願望希期信頼疑相談対応接招辞礼謝褒批評表番",
+  ..."識論述記録筆訳典術芸演劇曲拍賞競争勝敗負戦闘武歴史博卒修講育養訓慣念実例仮",
+  ..."彼妻夫婦婚恋愛優秀偉老若幼孫祖仲敵隊団群衆官役僚輩君僕皆諸個各共互努",
+  ..."現在過去末未頃際瞬刻永久延伸縮増減加除倍率割程均等差越超境域隅端側逆順席並",
+  ..."移戻進退逃追迷訪寄迎渡登沈浮流泳滑倒折破壊抜挿抱握投打振触巻結宿泊停駐座",
+  ..."改換替整備準構造成功果保存残消滅失探捜捕救助護援絶解管処置積挑",
+  ..."環然宇宙星陽影響波震災害険燃焼煙灰炭鉄銅鉱油毒葉枝根植咲枯虫獣",
+  ..."美清潔汚複雑単純豊乏満欠密粗濃薄深浅硬軟鋭鈍疲眠酔恐怖驚困幸福栄夢態容",
+];
 
 async function fetchKanjiVgStrokes(char) {
   const hex = char.codePointAt(0).toString(16).padStart(5, "0");
@@ -171,16 +78,11 @@ async function fetchKanjiVgStrokes(char) {
   }
   const svg = await res.text();
   const matches = [...svg.matchAll(/<path[^>]*\sd="([^"]+)"/g)];
-  return matches.map((m) => {
-    const scaledD = scaleSvgPathD(m[1]);
-    return {
-      d: scaledD,
-      points: sampleScaledPath(scaledD),
-    };
-  });
+  return matches.map((m) => parseAndScaleKanjiVgPath(m[1]));
 }
 
 async function main() {
+  const forceAll = process.argv.includes("--force");
   const outDir = path.join(process.cwd(), "src", "data", "generated");
   fs.mkdirSync(outDir, { recursive: true });
   const outPath = path.join(outDir, "kanji-strokes.json");
@@ -190,11 +92,11 @@ async function main() {
     existing = JSON.parse(fs.readFileSync(outPath, "utf8"));
   }
 
-  const extraChars = process.argv.slice(2);
+  const extraChars = process.argv.slice(2).filter((arg) => arg !== "--force");
   const targetChars = Array.from(
-    new Set([...N5_KANJI_CHARS, ...N4_KANJI_CHARS, ...extraChars].filter((c) => c.trim().length > 0))
+    new Set([...N5_KANJI_CHARS, ...N4_KANJI_CHARS, ...N3_KANJI_CHARS, ...extraChars].filter((c) => c.trim().length > 0))
   );
-  const pending = targetChars.filter((c) => !existing[c]);
+  const pending = forceAll ? targetChars : targetChars.filter((c) => !existing[c]);
 
   console.log(`Total requested: ${targetChars.length}, already cached: ${targetChars.length - pending.length}, fetching: ${pending.length}`);
 

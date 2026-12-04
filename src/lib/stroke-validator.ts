@@ -10,14 +10,24 @@ function distance(a: StrokePoint, b: StrokePoint): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function resamplePoints(points: StrokePoint[], targetCount = 12): StrokePoint[] {
+function sanitizePoints(points: StrokePoint[]): StrokePoint[] {
+  return points.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y));
+}
+
+function pathLength(points: StrokePoint[]): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    total += distance(points[i - 1], points[i]);
+  }
+  return total;
+}
+
+function resamplePoints(rawPoints: StrokePoint[], targetCount = 12): StrokePoint[] {
+  const points = sanitizePoints(rawPoints);
   if (points.length === 0) return [];
   if (points.length === 1) return Array.from({ length: targetCount }, () => points[0]);
 
-  let totalLength = 0;
-  for (let i = 1; i < points.length; i++) {
-    totalLength += distance(points[i - 1], points[i]);
-  }
+  const totalLength = pathLength(points);
   if (totalLength < 1) {
     return Array.from({ length: targetCount }, () => points[0]);
   }
@@ -31,7 +41,8 @@ function resamplePoints(points: StrokePoint[], targetCount = 12): StrokePoint[] 
     const curr = points[i];
     let segLen = distance(prev, curr);
     while (accumulated + segLen >= step && resampled.length < targetCount) {
-      const ratio = (step - accumulated) / segLen;
+      if (segLen < 1e-6) break;
+      const ratio = Math.min(1, Math.max(0, (step - accumulated) / segLen));
       const nx = prev.x + ratio * (curr.x - prev.x);
       const ny = prev.y + ratio * (curr.y - prev.y);
       const interpolated = { x: nx, y: ny };
@@ -50,19 +61,40 @@ function resamplePoints(points: StrokePoint[], targetCount = 12): StrokePoint[] 
   return resampled;
 }
 
-function directionCosine(aStart: StrokePoint, aEnd: StrokePoint, bStart: StrokePoint, bEnd: StrokePoint): number {
-  const ax = aEnd.x - aStart.x;
-  const ay = aEnd.y - aStart.y;
-  const bx = bEnd.x - bStart.x;
-  const by = bEnd.y - bStart.y;
-  const magA = Math.hypot(ax, ay);
-  const magB = Math.hypot(bx, by);
-  if (magA < 4 || magB < 4) return 0.5;
-  return (ax * bx + ay * by) / (magA * magB);
+/**
+ * Computes average tangent cosine alignment along resampled path segments.
+ * Unlike a single start->end chord, this stays accurate on curved/looping strokes
+ * (e.g. の, あ, を, 乙, 心) while still catching reversed strokes (e.g. シ vs ツ).
+ */
+function pathTangentAlignment(drawn: StrokePoint[], guide: StrokePoint[]): number {
+  let weightedCosSum = 0;
+  let totalWeight = 0;
+
+  for (let k = 0; k < guide.length - 1; k++) {
+    const ax = drawn[k + 1].x - drawn[k].x;
+    const ay = drawn[k + 1].y - drawn[k].y;
+    const bx = guide[k + 1].x - guide[k].x;
+    const by = guide[k + 1].y - guide[k].y;
+    const magA = Math.hypot(ax, ay);
+    const magB = Math.hypot(bx, by);
+    if (magB < 0.5) continue;
+
+    if (magA < 0.5) {
+      totalWeight += magB;
+      continue;
+    }
+
+    const cos = (ax * bx + ay * by) / (magA * magB);
+    weightedCosSum += cos * magB;
+    totalWeight += magB;
+  }
+
+  if (totalWeight < 1e-3) return 1;
+  return weightedCosSum / totalWeight;
 }
 
 /**
- * Validates drawn strokes against expected Kana stroke guides (count, order, direction, and shape proximity).
+ * Validates drawn strokes against expected Kana/Kanji stroke guides (count, order, direction, and shape proximity).
  * All coordinates are normalized in 0..100 space.
  */
 export function validateKanaStrokes(
@@ -78,6 +110,14 @@ export function validateKanaStrokes(
     };
   }
 
+  if (expectedGuides.length === 0) {
+    return {
+      passed: true,
+      score: 100,
+      feedback: "Goresan tercatat.",
+    };
+  }
+
   if (userStrokes.length !== expectedGuides.length) {
     return {
       passed: false,
@@ -89,33 +129,43 @@ export function validateKanaStrokes(
     };
   }
 
-  const maxEndpointDist = strictMode ? 30 : 36;
-  const maxMeanPathDist = strictMode ? 24 : 30;
+  const maxStartDist = strictMode ? 32 : 40;
+  const maxEndDist = strictMode ? 36 : 44;
+  const maxMeanPathDist = strictMode ? 24 : 32;
 
   let totalScore = 0;
 
   for (let i = 0; i < expectedGuides.length; i++) {
-    const drawn = resamplePoints(userStrokes[i], 12);
-    const guide = resamplePoints(expectedGuides[i].points, 12);
+    const cleanGuideRaw = sanitizePoints(expectedGuides[i].points);
+    const cleanDrawnRaw = sanitizePoints(userStrokes[i]);
 
-    const startDist = distance(drawn[0], guide[0]);
-    const endDist = distance(drawn[drawn.length - 1], guide[guide.length - 1]);
-    const cosine = directionCosine(
-      drawn[0],
-      drawn[drawn.length - 1],
-      guide[0],
-      guide[guide.length - 1]
-    );
-
-    if (cosine < -0.15) {
+    if (cleanGuideRaw.length === 0 || cleanDrawnRaw.length === 0) {
       return {
         passed: false,
-        score: 40,
-        feedback: `Arah goresan ke-${i + 1} terbalik. Perhatikan titik awal dan arah tarikannya.`,
+        score: 35,
+        feedback: `Goresan ke-${i + 1} belum terbaca lengkap. Coba tarik garis sekali lagi.`,
       };
     }
 
-    if (startDist > maxEndpointDist) {
+    const drawn = resamplePoints(cleanDrawnRaw, 14);
+    const guide = resamplePoints(cleanGuideRaw, 14);
+    const guideLen = pathLength(cleanGuideRaw);
+
+    const startDist = distance(drawn[0], guide[0]);
+    const endDist = distance(drawn[drawn.length - 1], guide[guide.length - 1]);
+
+    if (guideLen >= 11) {
+      const tangentCos = pathTangentAlignment(drawn, guide);
+      if (tangentCos < -0.15) {
+        return {
+          passed: false,
+          score: 40,
+          feedback: `Arah goresan ke-${i + 1} terbalik. Perhatikan titik awal dan arah tarikannya.`,
+        };
+      }
+    }
+
+    if (startDist > maxStartDist) {
       return {
         passed: false,
         score: 45,
@@ -129,7 +179,7 @@ export function validateKanaStrokes(
     }
     const meanDist = sumDist / drawn.length;
 
-    if (meanDist > maxMeanPathDist || endDist > maxEndpointDist + 6) {
+    if (meanDist > maxMeanPathDist || endDist > maxEndDist) {
       return {
         passed: false,
         score: 52,
@@ -137,7 +187,7 @@ export function validateKanaStrokes(
       };
     }
 
-    const strokeScore = Math.max(60, Math.round(100 - meanDist * 1.4));
+    const strokeScore = Math.max(66, Math.min(100, Math.round(100 - meanDist * 1.1)));
     totalScore += strokeScore;
   }
 
@@ -145,6 +195,9 @@ export function validateKanaStrokes(
   return {
     passed: avgScore >= 65,
     score: avgScore,
-    feedback: avgScore >= 85 ? "Sempurna! Urutan & bentuk goresan tepat." : "Bagus! Goresan sudah terbaca jelas.",
+    feedback:
+      avgScore >= 85
+        ? "Sempurna! Urutan & bentuk goresan tepat."
+        : "Bagus! Goresan sudah terbaca jelas.",
   };
 }

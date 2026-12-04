@@ -678,6 +678,7 @@ export default function Level1Page() {
             <ActionButton
               variant="secondary"
               onClick={() => {
+                setStrokes([]);
                 setCheckResult(null);
                 setResetSignal((s) => s + 1);
               }}

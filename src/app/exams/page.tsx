@@ -33,7 +33,7 @@ export default function ExamsPage() {
 
         <ExamCard
           title="Bank Tugas Latihan (Dasar → N3)"
-          subtitle="8 paket tugas interaktif (64 soal) + Review Soal Salah (Mistake Bank)."
+          subtitle="10 paket tugas interaktif (80 soal) + Review Soal Salah (Mistake Bank)."
           href="/practice"
           unlocked={true}
           passed={false}
@@ -110,7 +110,7 @@ export default function ExamsPage() {
 
         <ExamCard
           title="Simulasi JLPT N3"
-          subtitle="Mojigoi (6m) · Bunpou & Dokkai (9m) · Choukai 1x audio (6m)"
+          subtitle="48 Soal (Mode Acak 24 / Penuh 48) · Mojigoi, Bunpou & Dokkai, Choukai"
           href="/n3/exam"
           unlocked={true}
           passed={progress.tierN3.passed}

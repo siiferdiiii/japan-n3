@@ -129,7 +129,7 @@ export default function PracticeTasksPage() {
               Tugas &amp; Latihan Mandiri
             </h1>
             <p className="text-[13px] text-[var(--text-muted)]">
-              64 soal tugas bertingkat + Bank Review Kesalahan
+              80 soal tugas bertingkat + Bank Review Kesalahan
             </p>
           </div>
         </header>

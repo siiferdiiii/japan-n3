@@ -7,6 +7,7 @@ import {
   KANJI_N4_DATA,
 } from "@/data/tier-n4";
 import {
+  DOKKAI_N3_DATA,
   GRAMMAR_N3_DATA,
   JLPT_N3_QUESTIONS,
   JLPT_N3_SECTIONS,
@@ -47,10 +48,11 @@ export const TIER_CONFIGS: Record<UpperTierId, TierConfig> = {
   n3: {
     id: "n3",
     title: "Tier JLPT N3 — Menengah",
-    subtitle: "Kanji Keputusan/Ekonomi, Nuansa N3 & Simulasi N3",
+    subtitle: "350 Kanji N3, 84 Bunpou, Dokkai & Simulasi 48 Soal",
     basePath: "/n3",
     kanji: KANJI_N3_DATA,
     grammar: GRAMMAR_N3_DATA,
+    dokkai: DOKKAI_N3_DATA,
     examSections: JLPT_N3_SECTIONS,
     examQuestions: JLPT_N3_QUESTIONS,
   },

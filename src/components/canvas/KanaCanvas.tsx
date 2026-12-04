@@ -14,6 +14,14 @@ interface KanaCanvasProps {
   onStrokesChange: (strokes: StrokePoint[][]) => void;
 }
 
+function getStrokeTravel(points: StrokePoint[]): number {
+  let len = 0;
+  for (let i = 1; i < points.length; i++) {
+    len += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  }
+  return len;
+}
+
 export function KanaCanvas({
   strokesGuide,
   showGuideDefault = false,
@@ -22,7 +30,9 @@ export function KanaCanvas({
 }: KanaCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [strokes, setStrokes] = useState<StrokePoint[][]>([]);
+  const strokesRef = useRef<StrokePoint[][]>([]);
   const activeStrokeRef = useRef<StrokePoint[] | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
   const [showGuide, setShowGuide] = useState(showGuideDefault);
   const [activeHintStroke, setActiveHintStroke] = useState<number | null>(null);
 
@@ -36,9 +46,13 @@ export function KanaCanvas({
       const dpr = window.devicePixelRatio || 1;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
+      if (width === 0 || height === 0) return;
+
+      const targetW = Math.round(width * dpr);
+      const targetH = Math.round(height * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
 
       ctx.save();
@@ -76,8 +90,19 @@ export function KanaCanvas({
   );
 
   useEffect(() => {
+    strokesRef.current = strokes;
     redraw(strokes, activeStrokeRef.current);
   }, [strokes, redraw]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      redraw(strokesRef.current, activeStrokeRef.current);
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [redraw]);
 
   const toNormalizedPoint = (e: React.PointerEvent<HTMLCanvasElement>): StrokePoint => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -87,42 +112,72 @@ export function KanaCanvas({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
+
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    activePointerIdRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Some synthetic environments reject pointer capture
+    }
+
     const pt = toNormalizedPoint(e);
     activeStrokeRef.current = [pt];
-    redraw(strokes, activeStrokeRef.current);
+    redraw(strokesRef.current, activeStrokeRef.current);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!activeStrokeRef.current) return;
+    if (!activeStrokeRef.current || activePointerIdRef.current !== e.pointerId) return;
     e.preventDefault();
     const pt = toNormalizedPoint(e);
-    activeStrokeRef.current.push(pt);
-    redraw(strokes, activeStrokeRef.current);
+    const prev = activeStrokeRef.current[activeStrokeRef.current.length - 1];
+    if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 0.35) {
+      activeStrokeRef.current.push(pt);
+      redraw(strokesRef.current, activeStrokeRef.current);
+    }
   };
 
-  const finishStroke = () => {
-    if (!activeStrokeRef.current) return;
+  const finishStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!activeStrokeRef.current || activePointerIdRef.current !== e.pointerId) return;
+
     const finished = activeStrokeRef.current;
     activeStrokeRef.current = null;
-    if (finished.length >= 1) {
-      const next = [...strokes, finished];
+    activePointerIdRef.current = null;
+
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors if pointer already ended
+    }
+
+    // Ignore pure stationary micro-clicks (< 0.8 normalized units ~ < 2.4px) so accidental clicks do not count as strokes
+    if (getStrokeTravel(finished) >= 0.8) {
+      const next = [...strokesRef.current, finished];
+      strokesRef.current = next;
       setStrokes(next);
       onStrokesChange(next);
+    } else {
+      redraw(strokesRef.current, null);
     }
   };
 
   const handleUndo = () => {
-    if (strokes.length === 0) return;
-    const next = strokes.slice(0, -1);
+    if (strokesRef.current.length === 0) return;
+    const next = strokesRef.current.slice(0, -1);
+    strokesRef.current = next;
     setStrokes(next);
     onStrokesChange(next);
   };
 
   const handleClear = () => {
-    setStrokes([]);
+    strokesRef.current = [];
     activeStrokeRef.current = null;
+    activePointerIdRef.current = null;
+    setStrokes([]);
     onStrokesChange([]);
   };
 
@@ -228,6 +283,7 @@ export function KanaCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}
+          onLostPointerCapture={finishStroke}
           style={{ touchAction: "none" }}
           className="relative z-10 w-full h-full cursor-crosshair block"
         />
